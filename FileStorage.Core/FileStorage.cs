@@ -26,7 +26,8 @@ namespace FileStorage.Core
 		private readonly IFileStorageSettings _settings;
 		private readonly IFileStorageVirtual _fileStorageVirtual;
 		private readonly ILocalLogger _localLogger;
-		private IFileStorageLog _log;
+		private readonly FileStorageLog _log;
+		internal FileStorageLog Log => _log;
 		private readonly string _rootDirectory;
 		// Глубина дерева каталогов этого хранилища. Хранится отдельно от общих настроек,
 		// чтобы ChangeDepthDirectory не влиял на другие хранилища с теми же настройками.
@@ -121,7 +122,7 @@ namespace FileStorage.Core
 				// архив предыдущей версии файла больше не нужен
 				DeleteArchive(fileNameTo);
 			}
-			_log.Write(EventType.FileSave, fileInfo.Name, length);
+			_log.Write(EventType.FileSave, fileInfo.Name, length, null);
 		}
 
 		/// <summary>
@@ -214,6 +215,7 @@ namespace FileStorage.Core
 		/// <param name="date"></param>
 		public void ClearTtl(DateTime date)
 		{
+			using var batch = _log.BeginBatch(rewrite: true);
 			_localLogger?.Info($"TTL Start:{date}");
 			// Порядок событий для удаления не важен: сортировка и ToList давали ещё три полные копии журнала.
 			var files = _log.GetAll();
@@ -309,7 +311,7 @@ namespace FileStorage.Core
 				_fileStorageVirtual.Add(fullName);
 			}
 			// раньше дописанный файл не попадал в журнал и не был виден синхронизации
-			_log.Write(EventType.FileSave, id, length);
+			_log.Write(EventType.FileSave, id, length, null);
 		}
 
 
@@ -623,7 +625,7 @@ namespace FileStorage.Core
 					// об удалении файлов хранилища пишем в журнал, чтобы его увидела синхронизация
 					if (isStorageFile)
 					{
-						_log.Write(EventType.FileDelete, id, length);
+						_log.Write(EventType.FileDelete, id, length, null);
 					}
 				}
 				catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -666,6 +668,7 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public List<string> GetIds(long offset, int count)
 		{
+			using var batch = _log.BeginBatch();
 			var result = new List<string>();
 
 			var files = _fileStorageVirtual.GetFileNames((int)offset, count);
@@ -872,8 +875,8 @@ namespace FileStorage.Core
 					_fileStorageVirtual.Delete(fileNameTo);
 			}
 
-			_log.Write(EventType.FileDelete, fromId, length);
-			_log.Write(EventType.FileSave, toId, length);
+			_log.Write(EventType.FileDelete, fromId, length, null);
+			_log.Write(EventType.FileSave, toId, length, null);
 		}
 		/// <summary>
 		/// <see cref="IFileStorage{TValue}.GetSize(string)"/>
@@ -1025,14 +1028,12 @@ namespace FileStorage.Core
 		{
 			// кеш общий для всех хранилищ фабрики, поэтому убираем из него только файлы этого хранилища
 			_fileStorageVirtual.ReleaseDirectory(_rootDirectory);
-			// новые события не сохраняем, а таймеры старого журнала останавливаем
 			_log.Clear();
-			_log.Dispose();
 			if (Directory.Exists(_rootDirectory))
 			{
 				Directory.Delete(_rootDirectory, true);
 			}
-			_log = new FileStorageLog(_rootDirectory, _localLogger);
+			Directory.CreateDirectory(_log.GetRootLogDir());
 			// файл глубины удалён вместе с каталогом; если глубина отличается от настроек, сохраняем её снова
 			if (_depth != _settings.Depth)
 			{

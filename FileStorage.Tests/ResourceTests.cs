@@ -13,7 +13,7 @@ using Xunit;
 
 namespace FileStorage.Tests;
 
-public class ResourceTests
+public partial class ResourceTests
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private readonly Xunit.Abstractions.ITestOutputHelper _output;
@@ -258,12 +258,14 @@ public class ResourceTests
             Assert.Same(first, log.GetLast());
             string id = new string('я', 40000);
             var row = Encoding.UTF8.GetBytes($"{DateTime.UtcNow:O};{id};;1;42\r\n");
-            using (var stream = File.Open(path, FileMode.Append))
+            using (var stream = File.Open(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+            {
                 stream.Write(row, 0, 65536);
-            check.Invoke(log, null);
-            Assert.False(log.IsExists(id));
-            using (var stream = File.Open(path, FileMode.Append))
+                stream.Flush();
+                check.Invoke(log, null);
+                Assert.False(log.IsExists(id));
                 stream.Write(row, 65536, row.Length - 65536);
+            }
             check.Invoke(log, null);
             Assert.True(log.IsExists(id));
             log.Write(EventType.FileSave, "pending", 1, null);

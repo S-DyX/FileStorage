@@ -63,14 +63,18 @@ namespace FileStorage.Core.Interfaces
 	{
 		private readonly List<EventMessage> _newEvents;
 
-		private volatile EventMessageScope _scope;
+		private EventMessageScope _scope;
+		private bool _suspended;
+		private int _batches;
+		private int _rewrites;
+		private long _lastQuery;
+		private const int FlushThreshold = 4096;
+		private const long IndexIdleMilliseconds = 5 * 60 * 1000;
 
 		private readonly object _syncSave = new object();
 		private readonly string _rootDirectory;
 
 		private readonly ILocalLogger _logger;
-
-		private bool _disposed;
 
 		private List<FileInfoLocal> _files;
 
@@ -84,15 +88,85 @@ namespace FileStorage.Core.Interfaces
 			_rootDirectory = rootDirectory;
 			_logger = logger;
 			_newEvents = new List<EventMessage>();
-			Reinit();
-
+			Directory.CreateDirectory(GetRootLogDir());
 			LogMaintenance.Register(this);
 		}
 
-		private void Reinit()
+		// Вытеснение не закрывает выданный объект. Старые ссылки могут продолжать работу.
+		internal void Suspend()
 		{
-			Directory.CreateDirectory(GetRootLogDir());
-			Reload();
+			lock (_syncSave)
+			{
+				if (_batches == 0)
+					Unload();
+				_suspended = true;
+			}
+		}
+
+		internal void Resume()
+		{
+			lock (_syncSave)
+			{
+				_suspended = false;
+				LogMaintenance.Register(this);
+			}
+		}
+
+		private void Unload()
+		{
+			FlushOrRetry();
+			_scope = null;
+			_files = null;
+			_newEvents.TrimExcess();
+			LogMaintenance.Unregister(this);
+		}
+
+		private void FlushOrRetry()
+		{
+			try
+			{
+				Flush();
+			}
+			catch
+			{
+				// Даже при записи через старую ссылку очередь должна дожить до повтора.
+				LogMaintenance.Register(this);
+				throw;
+			}
+		}
+
+		// Между GetAll и Rewrite нельзя сбрасывать события, добавленные во время ClearTtl.
+		internal Batch BeginBatch(bool rewrite = false)
+		{
+			lock (_syncSave)
+			{
+				_batches++;
+				if (rewrite)
+					_rewrites++;
+				return new Batch(this, rewrite);
+			}
+		}
+
+		internal readonly struct Batch : IDisposable
+		{
+			private readonly FileStorageLog _log;
+			private readonly bool _rewrite;
+			internal Batch(FileStorageLog log, bool rewrite)
+			{
+				_log = log;
+				_rewrite = rewrite;
+			}
+
+			public void Dispose()
+			{
+				lock (_log._syncSave)
+				{
+					if (_rewrite)
+						_log._rewrites--;
+					if (--_log._batches == 0 && _log._suspended)
+						_log.Unload();
+				}
+			}
 		}
 
 		/// <summary>
@@ -124,11 +198,11 @@ namespace FileStorage.Core.Interfaces
 		/// </summary>
 		public void Dispose()
 		{
-			LogMaintenance.Unregister(this);
 			lock (_syncSave)
 			{
-				_disposed = true;
-				Flush();
+				_suspended = true;
+				if (_batches == 0)
+					Unload();
 			}
 		}
 
@@ -171,16 +245,13 @@ namespace FileStorage.Core.Interfaces
 				}
 				_newEvents.Clear();
 
-				// Сбрасываем состояние: иначе новый файл с тем же именем не загрузится (он уже есть в _files),
-				// а в памяти останутся записи об удалённых файлах.
-				_files.Clear();
-				_scope = new EventMessageScope();
+				_scope = null;
+				_files = null;
 
 				if (eventMessages.Count > 0)
 					Save(eventMessages, DateTime.UtcNow);
 				if (notSaved.Count > 0)
 					Save(notSaved, DateTime.UtcNow);
-				Reinit();
 			}
 		}
 		public void Write(EventMessage eventMessage)
@@ -188,7 +259,9 @@ namespace FileStorage.Core.Interfaces
 			lock (_syncSave)
 			{
 				_newEvents.Add(eventMessage);
-				_scope.Add(eventMessage);
+				_scope?.Add(eventMessage);
+				if (_rewrites == 0 && ((_suspended && _batches == 0) || _newEvents.Count >= FlushThreshold))
+					FlushOrRetry();
 			}
 		}
 
@@ -210,6 +283,8 @@ namespace FileStorage.Core.Interfaces
 		{
 			lock (_syncSave)
 			{
+				if (_scope == null)
+					return;
 				foreach (var file in _files)
 				{
 					var info = new FileInfo(file.FileName);
@@ -226,9 +301,7 @@ namespace FileStorage.Core.Interfaces
 						return;
 					}
 
-					var events = LoadFromFile(file);
-					if (events.Count != 0)
-						_scope.AddRange(events);
+					LoadFromFile(file, _scope);
 					file.LastWriteTimeUtc = info.LastWriteTimeUtc;
 				}
 			}
@@ -242,10 +315,11 @@ namespace FileStorage.Core.Interfaces
 			{
 				var file = new FileInfoLocal { FileName = log.Value, LastWriteTimeUtc = File.GetLastWriteTimeUtc(log.Value) };
 				scope.SetMinMax(log.Key);
-				scope.AddRange(LoadFromFile(file));
+				LoadFromFile(file, scope);
 				files.Add(file);
 			}
-			scope.AddRange(_newEvents);
+			foreach (var pending in _newEvents)
+				scope.Add(pending);
 			_files = files;
 			_scope = scope;
 		}
@@ -266,7 +340,7 @@ namespace FileStorage.Core.Interfaces
 				end = stream.Position;
 			}
 
-			if (!trackAppend)
+			if (!trackAppend || _scope == null)
 				return;
 
 			// Write уже добавил события в индекс. Не пропускаем чужие дописывания между проверками.
@@ -276,16 +350,15 @@ namespace FileStorage.Core.Interfaces
 				file = new FileInfoLocal { FileName = fileName };
 				_files.Add(file);
 			}
-			if (file != null && file.Position == start)
+			if (file.Position == start)
 			{
 				file.Position = end;
 				file.LastWriteTimeUtc = File.GetLastWriteTimeUtc(fileName);
 			}
 		}
 
-		private List<EventMessage> LoadFromFile(DateTime time)
+		private void LoadFromFile(DateTime time)
 		{
-			var list = new List<EventMessage>();
 			// Журналы помесячные: загружаем все файлы начиная с месяца time включительно.
 			// Раньше перебор шёл по дням начиная с time + 1 день: журнал месяца time мог пропуститься,
 			// а для DateTime.MinValue выходило около 740 тыс. итераций.
@@ -294,14 +367,13 @@ namespace FileStorage.Core.Interfaces
 			{
 				if (logFile.Key >= fromMonth)
 				{
-					AddFile(logFile.Value, logFile.Key, list);
+					AddFile(logFile.Value, logFile.Key);
 				}
 			}
 			_scope.SetMinMax(time);
-			return list;
 		}
 
-		private void AddFile(string fileName, DateTime dateTime, List<EventMessage> list)
+		private void AddFile(string fileName, DateTime dateTime)
 		{
 			var fileInfo = new FileInfo(fileName);
 			if (fileInfo.Exists && _files.All(x => x.FileName != fileName))
@@ -313,7 +385,7 @@ namespace FileStorage.Core.Interfaces
 					FileName = fileName,
 					LastWriteTimeUtc = fileInfo.LastWriteTimeUtc
 				};
-				list.AddRange(LoadFromFile(fileInfoLocal));
+				LoadFromFile(fileInfoLocal, _scope);
 
 				_files.Add(fileInfoLocal);
 			}
@@ -328,9 +400,8 @@ namespace FileStorage.Core.Interfaces
 		/// а уже прочитанные строки пропускались по счётчику: раз в минуту весь месячный журнал читался
 		/// с диска и разбивался на строки. Неполная последняя строка (журнал дописывается) остаётся до следующего чтения.
 		/// </summary>
-		private static List<EventMessage> LoadFromFile(FileInfoLocal fileInfoLocal)
+		private static void LoadFromFile(FileInfoLocal fileInfoLocal, EventMessageScope scope)
 		{
-			var list = new List<EventMessage>();
 			using (var fileStream = new FileStream(fileInfoLocal.FileName, FileMode.Open, FileAccess.Read,
 				FileShare.ReadWrite | FileShare.Delete, ReadBufferSize))
 			{
@@ -348,7 +419,7 @@ namespace FileStorage.Core.Interfaces
 						int end;
 						while ((end = Array.IndexOf(buffer, (byte)'\n', start, count - start)) >= 0)
 						{
-							ParseLine(buffer, start, end - start, position + start == 0, list);
+							ParseLine(buffer, start, end - start, position + start == 0, scope);
 							start = end + 1;
 						}
 
@@ -372,10 +443,9 @@ namespace FileStorage.Core.Interfaces
 					ArrayPool<byte>.Shared.Return(buffer);
 				}
 			}
-			return list;
 		}
 
-		private static void ParseLine(byte[] buffer, int offset, int length, bool isFileStart, List<EventMessage> list)
+		private static void ParseLine(byte[] buffer, int offset, int length, bool isFileStart, EventMessageScope scope)
 		{
 			if (isFileStart && length >= Utf8Preamble.Length
 				&& buffer.AsSpan(offset, Utf8Preamble.Length).SequenceEqual(Utf8Preamble))
@@ -393,7 +463,7 @@ namespace FileStorage.Core.Interfaces
 			{
 				var eventMessage = new EventMessage();
 				if (Parse(data, eventMessage))
-					list.Add(eventMessage);
+					scope.Add(eventMessage);
 			}
 		}
 
@@ -467,10 +537,24 @@ namespace FileStorage.Core.Interfaces
 		{
 			lock (_syncSave)
 			{
-				if (_disposed)
+				if (_batches != 0)
 					return;
+				if (_suspended)
+				{
+					try { Unload(); }
+					catch (Exception ex) { LogError(ex); }
+					return;
+				}
 				try { Flush(); }
 				catch (Exception ex) { LogError(ex); }
+				if (_scope == null)
+					return;
+				if (Environment.TickCount64 - _lastQuery >= IndexIdleMilliseconds)
+				{
+					_scope = null;
+					_files = null;
+					return;
+				}
 				try { Check(); }
 				catch (Exception ex) { LogError(ex); }
 			}
@@ -503,68 +587,52 @@ namespace FileStorage.Core.Interfaces
 			return fileName;
 		}
 
-		public List<EventMessage> GetChangedIds(DateTime time, int take)
-		{
-			Refresh(time);
-			return _scope.GetByDate(time, take);
-		}
+		public List<EventMessage> GetChangedIds(DateTime time, int take) =>
+			take <= 0 ? new List<EventMessage>() : Index(time).GetByDate(time, take);
 
-		public List<EventMessage> GetChangesToIds(DateTime time)
-		{
-			Refresh(time);
-			return _scope.GetToDate(time);
-		}
-		public List<EventMessage> GetAll()
-		{
-			Refresh(DateTime.UtcNow);
-			return _scope.GetAll();
-		}
+		public List<EventMessage> GetChangesToIds(DateTime time) => Index(time).GetToDate(time);
+
+		public List<EventMessage> GetAll() => Index(DateTime.UtcNow).GetAll();
+
 		public void Clear()
 		{
 			lock (_syncSave)
 			{
 				_newEvents.Clear();
-				_files.Clear();
+				_files = null;
+				_scope = null;
 			}
 		}
 
-		public bool IsExists(string id)
-		{
-			var values = _scope.GetByDate(id);
-			if (values.Any())
-				return true;
-			return false;
-		}
+		public bool IsExists(string id) => Index().LatestTime(id).HasValue;
 
-		public DateTime? GetDateById(string id)
-		{
-			var values = _scope.GetByDate(id);
-			if (!values.Any())
-				return null;
-			return values.OrderBy(x => x.Time).Last().Time;
-		}
+		public DateTime? GetDateById(string id) => Index().LatestTime(id);
 
-		public void Refresh(DateTime time)
+		public void Refresh(DateTime time) => Index(time);
+
+		public EventMessage GetLast() => Index().GetLast();
+
+		// Запись и обычное чтение файлов не требуют индекса истории. Снимок остаётся
+		// доступным текущему запросу, даже если фабрика тем временем вытеснит хранилище.
+		private EventMessageScope Index(DateTime? time = null)
 		{
-			if ((_scope._minTime > time || time > _scope._maxTime) && time <= DateTime.UtcNow)
+			lock (_syncSave)
 			{
-				lock (_syncSave)
-				{
-					if ((_scope._minTime > time || time > _scope._maxTime) && time <= DateTime.UtcNow)
-					{
-						var events = LoadFromFile(time);
-						if (events.Any())
-						{
-							_scope.AddRange(events);
-						}
-					}
-				}
-			}
-		}
+				if (_scope == null)
+					Reload();
+				else if (time.HasValue && time.Value <= DateTime.UtcNow &&
+					(_scope._minTime > time.Value || time.Value > _scope._maxTime))
+					LoadFromFile(time.Value);
 
-		public EventMessage GetLast()
-		{
-			return _scope.GetLast();
+				_lastQuery = Environment.TickCount64;
+				var result = _scope;
+				if (_suspended && _batches == 0)
+				{
+					_scope = null;
+					_files = null;
+				}
+				return result;
+			}
 		}
 	}
 }

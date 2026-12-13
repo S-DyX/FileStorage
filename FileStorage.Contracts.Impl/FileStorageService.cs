@@ -26,34 +26,9 @@ namespace FileStorage.Contracts.Impl
             _logger = logger;
         }
 
-        private IFileStorage<string> _defaultFileStorage;
+        private IFileStorage<string> GetStorage(string name) => _fileStorageFactory.Get(string.IsNullOrEmpty(name) ? "Default" : name);
 
-
-        private IFileStorage<string> GetStorage(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                if (_defaultFileStorage == null)
-                    _defaultFileStorage = _fileStorageFactory.Get("Default");
-                return _defaultFileStorage;
-            }
-
-            return _fileStorageFactory.Get(name);
-
-        }
-
-        private IFileStorage<string> CreateStorage(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                if (_defaultFileStorage == null)
-                    _defaultFileStorage = _fileStorageFactory.Get("Default");
-                return _defaultFileStorage;
-            }
-
-            return _fileStorageFactory.Create(name);
-
-        }
+        private IFileStorage<string> CreateStorage(string name) => _fileStorageFactory.Create(string.IsNullOrEmpty(name) ? "Default" : name);
 
         public Stream GetStream(string id, string storageName)
         {

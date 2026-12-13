@@ -91,7 +91,7 @@ namespace FileStorage.Core.Entities
 			{
 				message.FolderId = InternFolderId(message.FolderId);
 				SetMinMaxInternal(message.Time);
-				GetOrCreateGroup(GetDateTime(message.Time), 100).Add(message);
+				GetOrCreateGroup(GetDateTime(message.Time), 4).Add(message);
 				_last = message;
 			}
 		}
@@ -172,6 +172,21 @@ namespace FileStorage.Core.Entities
 				foreach (var group in _group.Values)
 					group.AppendTo(result);
 				return result;
+			}
+		}
+
+		internal DateTime? LatestTime(string id)
+		{
+			lock (_sync)
+			{
+				DateTime? latest = null;
+				foreach (var group in _group.Values)
+				{
+					var item = group.GetById(id);
+					if (item != null && (!latest.HasValue || item.Time > latest.Value))
+						latest = item.Time;
+				}
+				return latest;
 			}
 		}
 
@@ -377,16 +392,21 @@ namespace FileStorage.Core.Entities
 
 		private EventMessage[] Snapshot()
 		{
-			var list = new List<EventMessage>(_events.Count);
+			int count = _events.Count;
+			foreach (var value in _events.Values)
+				if (value is Dictionary<string, EventMessage> folders)
+					count += folders.Count - 1;
+			var result = new EventMessage[count];
+			int index = 0;
 			foreach (var value in _events.Values)
 			{
-				var single = value as EventMessage;
-				if (single != null)
-					list.Add(single);
+				if (value is EventMessage single)
+					result[index++] = single;
 				else
-					list.AddRange(((Dictionary<string, EventMessage>)value).Values);
+					foreach (var item in ((Dictionary<string, EventMessage>)value).Values)
+						result[index++] = item;
 			}
-			return list.ToArray();
+			return result;
 		}
 
 		public IEnumerator<EventMessage> GetEnumerator()

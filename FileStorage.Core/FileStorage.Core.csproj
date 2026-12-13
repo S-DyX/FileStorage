@@ -4,7 +4,7 @@
     <TargetFrameworks>net6.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Authors>Stanislav Batyrgareev</Authors>
-    <Version>9.0.21</Version>
+    <Version>9.0.22</Version>
     <AssemblyVersion></AssemblyVersion>
     <Description>FileStorage.Core is Hierarchical file storage</Description>
     <Copyright>Stanislav Batyrgareev</Copyright>
@@ -15,7 +15,7 @@
     <FileVersion></FileVersion>
     <PackageTags>file storage disk hierarchical bsa filestorage files stream store</PackageTags>
     <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
-    <PackageReleaseNotes>Shared log maintenance timer and .NET 8 support.</PackageReleaseNotes>
+    <PackageReleaseNotes>Bounded named storage cache and lazy journal indexing.</PackageReleaseNotes>
     <Title>FileStorage</Title>
   </PropertyGroup>
 

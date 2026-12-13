@@ -24,6 +24,21 @@ The script writes `FileStorage.Core` and `FileStorage.Contracts.Rest.Impl` to `a
 Each package targets .NET 6, 8, 9 and 10. The script does not publish packages.
 Run `dotnet test FileStorage.Tests` with the .NET 6 runtime installed to run the regression tests.
 
+## Named storage cache
+
+Each factory keeps up to 128 active storages. Set `FILESTORAGE_StorageCacheCapacity`
+to a positive integer before startup to change the limit. The factory evicts the
+storage least recently accessed through `Get` or `Create`, flushing pending events
+and releasing its journal index. Existing references remain usable. Writes through
+an evicted reference flush immediately until the factory reopens it. Use `GetNames()`
+to list all known names. Calling `GetAll()` opens every storage.
+
+The first history query indexes journal files and pending events. Ordinary writes
+skip loading history. A shared timer flushes events every minute and releases indexes
+after five minutes without a history query. The queue also flushes at 4096 events.
+Unloading is deferred during `ClearTtl` and `GetIds`. The storage count limit leaves
+the size of each active index unrestricted.
+
 ## Features
 
 - **Two kinds of storages.** *File storage* — a file per id. *Folder storage* — files grouped by a folder
