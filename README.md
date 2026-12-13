@@ -111,6 +111,37 @@ Any key can be overridden by an environment variable with the `FILESTORAGE_` pre
 The HTTP address is set in `appsettings.json`: `FileStorage:Host` (default `http://localhost:11580`),
 or the `FileStorage__Host` environment variable.
 
+### Asynchronous TCP client
+
+Use `AsyncTcpStorageClient` from `FileStorage.Contracts.Rest.Impl` 9.0.41 or later.
+Reuse one client across requests. Pass internal IDs, including the optional `folderId`.
+Use `GetSha1Hash()` once for an external ID.
+
+```csharp
+using FileStorage.Contracts.Rest.Impl.FileStorage;
+using Service.Registry.Common.Entities;
+
+var endpoint = new TcpClientResponseSettings { Address = "127.0.0.1", Port = 11581 };
+await using var client = await AsyncTcpStorageClient.ConnectAsync(endpoint, maxConnections: 4);
+var id = "invoice-42".GetSha1Hash();
+await using var input = File.OpenRead("invoice.pdf");
+await client.SaveBytesAsync(id, input, "docs");
+var size = client.GetSizeAsync(id, "docs");
+var header = client.GetBytesAsync(id, 0, 8, "docs");
+await Task.WhenAll(size, header);
+await using var output = File.Create("copy.pdf");
+await client.WriteToStreamAsync(id, output, "docs");
+```
+
+The client opens one connection initially, up to four by default. Each operation leases
+one connection until completion. Excess callers await a free slot with cancellation.
+The handshake has a 10-second deadline and each network command has a 60-second deadline.
+A cancelled or failed transfer discards its socket. A lost acknowledgement can mean the
+server already committed a write, so the client never retries automatically. A download
+may leave a partial output. Caller streams stay open and should honor cancellation.
+Dispose the client with `await using` to cancel and drain outstanding operations.
+The existing synchronous services still serialize requests on their own sockets.
+
 ### TCP limits
 
 Set these environment variables before startup. Connections using the same command processor share the limits.
@@ -137,8 +168,15 @@ The built-in TCP handlers use asynchronous disk I/O for Read and Write, includin
 compression and cache population. Upload buffers are reused even for partial blocks. Only the
 decoded bytes are written. When comparing staged files of at least 1 MiB, the server checks
 the tail and midpoint for differences before scanning all bytes. A match always requires a
-full comparison before skipping a replacement. File opens, metadata
-and renames remain synchronous. Custom services keep their existing contracts.
+full comparison before skipping a replacement. Both files are read concurrently into separate
+parts of the same buffer. An idle server connection keeps a 1 KiB receive buffer. Frames above
+8 KiB require a large-frame slot before expansion. File opens, metadata and renames remain
+synchronous. Custom services keep their existing contracts.
+
+When downloading to a stream, the TCP client requests the first 1 MiB range directly. The
+built-in server fills the range up to EOF. A short first range completes the transfer without
+a size request. For a full first range the client requests the size to bound further reads.
+Legacy whole-file replies remain supported.
 
 ### Compression (optional)
 
@@ -210,6 +248,21 @@ IFolderStorageRestService folders = new FolderStorageRestService(settings);
 folders.Write("document-42", "scan.pdf", "attachments", File.ReadAllBytes("scan.pdf"), null);
 var size = folders.GetSize("document-42", "scan.pdf", "attachments");
 ```
+
+Full downloads use one GET to `stream`. On HTTP 404 or 405 the client checks the size and
+uses the legacy `getbytes` route if the file exists. The concrete REST clients support
+asynchronous downloads with cancellation.
+
+```csharp
+var httpFiles = new FileStorageRestService(settings);
+var httpFolders = new FolderStorageRestService(settings);
+await httpFiles.WriteToStreamAsync(internalId, "reports", output, token);
+await httpFolders.ReadAsync("document-42", "scan.pdf", "attachments", scanOutput, token);
+```
+
+HttpClient.Timeout covers the entire copy. Cancellation can leave partial data in the
+destination stream, which remains open. For manual reads use `OpenReadAsync` and dispose
+the returned stream after use.
 
 TCP clients (`TcpFileStorageService`, `TcpFolderStorageService`) implement the same interfaces over the
 TCP command protocol. With [Service.Registry](https://www.nuget.org/packages/Service.Registry) the clients are

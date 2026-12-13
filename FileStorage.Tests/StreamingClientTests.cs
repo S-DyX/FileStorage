@@ -27,6 +27,29 @@ public partial class ResourceTests
     }
 
     [Fact]
+    public async Task ShortRepliesRespectFrameBoundariesAndDisconnectOnPartialHeader()
+    {
+        using var client = ConnectedClient(out var peer);
+        using var server = peer;
+        var stream = server.GetStream();
+        foreach (int length in new[] { 4095, 4096, 4097 })
+        {
+            var json = "{\"RequestId\":\"one\"}".PadRight(length);
+            var first = Encoding.UTF8.GetBytes(json).AddHeader();
+            var next = Encoding.UTF8.GetBytes("{\"RequestId\":\"two\"}").AddHeader();
+            await stream.WriteAsync(new byte[] { 1, 2, 3 });
+            await stream.WriteAsync(first.AsMemory(0, 2));
+            await stream.WriteAsync(first.Skip(2).Concat(next).ToArray());
+            Assert.Equal("one", client.GetMessage("one").RequestId);
+            Assert.Equal("two", client.GetMessage("two").RequestId);
+        }
+        await stream.WriteAsync(new byte[] { (byte)'@', 42 });
+        server.Client.Shutdown(SocketShutdown.Send);
+        Assert.Throws<EndOfStreamException>(() => client.GetMessage("missing"));
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
     public async Task ClientReadsFragmentedAndPipelinedBase64AcrossBlockBoundaries()
     {
         using var client = ConnectedClient(out var peer);

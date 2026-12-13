@@ -67,11 +67,10 @@ namespace FileStorage.Core.Helpers
 		}
 
 		// Только для нового одноблочного сеанса. Старые .tmp всегда дописываются.
-		internal static async ValueTask<bool> SameBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token)
+		internal static async ValueTask<bool> SameBytesAsync(FileInfo target, ReadOnlyMemory<byte> bytes, CancellationToken token)
 		{
-			var target = new FileInfo(path);
 			if (!target.Exists || target.Length != bytes.Length) return false;
-			await using var input = Open(path);
+			await using var input = Open(target.FullName);
 			var buffer = ArrayPool<byte>.Shared.Rent(Math.Min(bytes.Length, 256 * 1024));
 			try
 			{
@@ -92,11 +91,20 @@ namespace FileStorage.Core.Helpers
 		private static async ValueTask<bool> MatchesAtAsync(FileStream first, FileStream second,
 			long offset, byte[] buffer, CancellationToken token)
 		{
-			const int size = 4096;
 			first.Position = second.Position = offset;
-			return await FillAsync(first, buffer.AsMemory(0, size), token).ConfigureAwait(false) == size &&
-				await FillAsync(second, buffer.AsMemory(size, size), token).ConfigureAwait(false) == size &&
-				buffer.AsSpan(0, size).SequenceEqual(buffer.AsSpan(size, size));
+			return await MatchBlockAsync(first, second, buffer, 4096, token).ConfigureAwait(false);
+		}
+
+		private static async ValueTask<bool> MatchBlockAsync(FileStream first, FileStream second,
+			byte[] buffer, int size, CancellationToken token)
+		{
+			// Области не пересекаются. Даже при отмене дожидаемся обоих чтений,
+			// прежде чем вернуть массив в пул и закрыть потоки.
+			var left = FillAsync(first, buffer.AsMemory(0, size), token);
+			int a, b;
+			try { b = await FillAsync(second, buffer.AsMemory(size, size), token).ConfigureAwait(false); }
+			finally { a = await left.ConfigureAwait(false); }
+			return a == size && b == size && buffer.AsSpan(0, size).SequenceEqual(buffer.AsSpan(size, size));
 		}
 
 		private static async ValueTask<bool> EqualAsync(string path, string temp, UploadHeader header, CancellationToken token)
@@ -104,36 +112,34 @@ namespace FileStorage.Core.Helpers
 			await using var first = Open(path);
 			long length = first.Length;
 			bool probe = length >= 1024 * 1024;
-			int chunk = (int)Math.Clamp(length, 4096, 256 * 1024);
+			int chunk = (int)Math.Clamp(length, 4096, probe ? 512 * 1024 : 256 * 1024);
 			var buffer = ArrayPool<byte>.Shared.Rent(probe ? 8192 : chunk * 2);
 			try
 			{
-				int n = 0;
 				if (header.Prefix is ulong prefix)
 				{
-					n = await FillAsync(first, buffer.AsMemory(0, 4096), token).ConfigureAwait(false);
+					int n = await FillAsync(first, buffer.AsMemory(0, 4096), token).ConfigureAwait(false);
 					if (n < 8 || BitConverter.ToUInt64(buffer, 0) != prefix) return false;
 				}
 				await using var second = Open(temp);
+				if (second.Length != length) return false;
 				if (probe)
 				{
 					if (!await MatchesAtAsync(first, second, length - 4096, buffer, token).ConfigureAwait(false) ||
 						!await MatchesAtAsync(first, second, length / 2, buffer, token).ConfigureAwait(false))
 						return false;
-					first.Position = second.Position = 0;
 					var large = ArrayPool<byte>.Shared.Rent(chunk * 2);
 					ArrayPool<byte>.Shared.Return(buffer);
 					buffer = large;
-					n = 0;
 				}
-				if (n == 0) n = await FillAsync(first, buffer.AsMemory(0, chunk), token).ConfigureAwait(false);
-				while (n > 0)
+				first.Position = second.Position = 0;
+				for (long remaining = length; remaining > 0; remaining -= chunk)
 				{
-					if (n != await FillAsync(second, buffer.AsMemory(chunk, n), token).ConfigureAwait(false) ||
-						!buffer.AsSpan(0, n).SequenceEqual(buffer.AsSpan(chunk, n))) return false;
-					n = await FillAsync(first, buffer.AsMemory(0, chunk), token).ConfigureAwait(false);
+					int size = (int)Math.Min(remaining, chunk);
+					if (!await MatchBlockAsync(first, second, buffer, size, token).ConfigureAwait(false))
+						return false;
 				}
-				return second.Position == second.Length;
+				return first.Length == length && second.Length == length;
 			}
 			finally { ArrayPool<byte>.Shared.Return(buffer); }
 		}

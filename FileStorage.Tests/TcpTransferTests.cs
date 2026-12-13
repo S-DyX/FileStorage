@@ -111,6 +111,39 @@ public partial class ResourceTests
         }
     }
 
+    [Theory]
+    [InlineData(1024)]
+    [InlineData(1025)]
+    [InlineData(8192)]
+    [InlineData(8193)]
+    [InlineData(350000)]
+    public void ReaderReservesOnlyLargeFramesAndShrinksAfterUse(int length)
+    {
+        var reader = new TcpFrameReader();
+        var type = reader.GetType();
+        var receive = type.GetMethod("ReceiveBuffer", Private).CreateDelegate<Func<Memory<byte>>>(reader);
+        var parse = type.GetMethod("ParseText", Private).CreateDelegate<Func<int, List<string>>>(reader);
+        var needsSlot = type.GetProperty("NeedsLargeBuffer", Private);
+        var text = new string('x', length - 6);
+        var frame = Encoding.UTF8.GetBytes(text).AddHeader();
+        Assert.Equal(1024, receive().Length);
+        var commands = new List<string>();
+        int offset = 0;
+        while (offset < length)
+        {
+            Assert.Equal(offset >= 1024 && length > 8192, (bool)needsSlot.GetValue(reader));
+            var buffer = receive();
+            int take = Math.Min(Math.Min(buffer.Length, 1987), length - offset);
+            Assert.True(take > 0);
+            frame.AsMemory(offset, take).CopyTo(buffer);
+            commands.AddRange(parse(take));
+            offset += take;
+        }
+        Assert.Equal(text, Assert.Single(commands));
+        Assert.False((bool)needsSlot.GetValue(reader));
+        Assert.Equal(1024, receive().Length);
+    }
+
     [Fact]
     public void DirectReceivePreservesNextFrameAndReleasesLargeBuffers()
     {
@@ -223,6 +256,29 @@ public partial class ResourceTests
                 Assert.True(data.SequenceEqual(copy.ToArray()));
                 if (size > 65536)
                     Assert.True(data.Skip(65530).Take(12).SequenceEqual(dirs.Read("папка", name, 65530, 12, "images")));
+            }
+            var commandClient = (Client.CommandTcpSocketClient)typeof(Client.TcpFileStorageService)
+                .GetField("_client", Private).GetValue(files);
+            var requests = new List<string>();
+            commandClient.EventSentMessage += command =>
+            {
+                if (command.ReadCommand != null) requests.Add(command.Type.ToString());
+            };
+            // Остаток MemoryStream может быть короче исходного массива.
+            foreach (int length in new[] { 0, 1, 65535, 65536, 262144, 262145, 1048575, 1048576, 1048577 })
+            {
+                var data = new byte[length + 29];
+                new Random(length).NextBytes(data);
+                using var input = new MemoryStream(data, 12, length + 5, false) { Position = 5 };
+                string id = files.GetIdByExternal("window-" + length);
+                files.SaveBytes(id, "docs", input, "window");
+                Assert.Equal(input.Length, input.Position);
+                using var output = new MemoryStream();
+                requests.Clear();
+                files.WriteToStream(id, "docs", output);
+                Assert.Equal(length < 1048576 ? new[] { "Read" } :
+                    length == 1048576 ? new[] { "Read", "GetSize" } : new[] { "Read", "GetSize", "Read" }, requests);
+                Assert.True(data.AsSpan(17, length).SequenceEqual(output.ToArray()));
             }
             await Task.WhenAll(Enumerable.Range(0, 4).Select(index => Task.Run(() =>
             {

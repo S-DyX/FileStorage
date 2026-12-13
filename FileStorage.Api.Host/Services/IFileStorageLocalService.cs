@@ -48,12 +48,9 @@ namespace FileStorage.Api.Host.Services
 
 			}
 
-			var isExists = _fileStorageService.Exists(id, storageName);
-			if (!isExists)
-				return null;
-
-
 			var stream = _fileStorageService.GetStream(id, storageName);
+			if (stream == null)
+				return null;
 			var fileContentType = stream.GetContentType();
 			switch (type)
 			{

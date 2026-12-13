@@ -111,6 +111,39 @@ dotnet run --project FileStorage.Api.Host
 например `FILESTORAGE_Connection__Tcp__Address=0.0.0.0`. Адрес HTTP задаётся в `appsettings.json`:
 `FileStorage:Host` (по умолчанию `http://localhost:11580`) или переменной `FileStorage__Host`.
 
+### Асинхронный TCP-клиент
+
+Класс `AsyncTcpStorageClient` доступен в `FileStorage.Contracts.Rest.Impl` с версии 9.0.41.
+Один экземпляр можно использовать для параллельных операций. Передавайте внутренние
+идентификаторы файла и необязательной папки `folderId`. Для внешнего идентификатора
+один раз вызовите `GetSha1Hash()`.
+
+```csharp
+using FileStorage.Contracts.Rest.Impl.FileStorage;
+using Service.Registry.Common.Entities;
+
+var endpoint = new TcpClientResponseSettings { Address = "127.0.0.1", Port = 11581 };
+await using var client = await AsyncTcpStorageClient.ConnectAsync(endpoint, maxConnections: 4);
+var id = "invoice-42".GetSha1Hash();
+await using var input = File.OpenRead("invoice.pdf");
+await client.SaveBytesAsync(id, input, "docs");
+var size = client.GetSizeAsync(id, "docs");
+var header = client.GetBytesAsync(id, 0, 8, "docs");
+await Task.WhenAll(size, header);
+await using var output = File.Create("copy.pdf");
+await client.WriteToStreamAsync(id, output, "docs");
+```
+
+При подключении открывается один сокет, остальные создаются по мере необходимости.
+По умолчанию доступно до четырёх соединений. Операция занимает соединение целиком.
+Ожидание свободного места асинхронное, с поддержкой отмены. На подключение и рукопожатие
+отведено 10 секунд, на каждую сетевую команду — 60 секунд.
+При отмене или сбое передачи клиент закрывает её соединение. Запись могла завершиться
+до потери подтверждения, поэтому автоматических повторов нет. При прерывании чтения
+в выходном потоке может остаться часть файла. Пользовательские потоки остаются открытыми
+и должны поддерживать отмену. Используйте `await using` для отмены и завершения операций.
+Прежние синхронные службы по-прежнему выполняют запросы по одному на сокет.
+
 ### Ограничения TCP
 
 Задайте переменные окружения перед запуском. Все соединения одного обработчика команд делят общие лимиты.
@@ -140,8 +173,16 @@ dotnet run --project FileStorage.Api.Host
 блоков. На диск попадают только декодированные байты. При сравнении временной копии от 1 МиБ
 с существующим файлом сервер проверяет конец и середину. При различии сравнение завершается
 досрочно. Пропуск замены требует полного совпадения содержимого.
+При сравнении оба файла читаются параллельно в разные части общего буфера.
+В ожидании команды сервер держит буфер приёма 1 КиБ на соединение. Для кадров свыше
+8 КиБ сервер ждёт разрешения на обработку большого кадра до расширения буфера.
 Открытие файлов, метаданные и переименование остаются синхронными.
 Сторонние службы продолжают работать через существующие интерфейсы.
+
+При выгрузке в поток TCP-клиент сразу запрашивает первый диапазон в 1 МиБ. Встроенный
+сервер заполняет диапазон до конца файла. При коротком ответе запрос размера не нужен.
+Если первый диапазон заполнен целиком, клиент уточняет размер для ограничения дальнейшего
+чтения. Ответы старых серверов с файлом целиком поддерживаются.
 
 ### Сжатие (необязательно)
 
@@ -213,6 +254,21 @@ IFolderStorageRestService folders = new FolderStorageRestService(settings);
 folders.Write("document-42", "scan.pdf", "attachments", File.ReadAllBytes("scan.pdf"), null);
 var size = folders.GetSize("document-42", "scan.pdf", "attachments");
 ```
+
+При чтении целого файла в поток клиент выполняет один GET к `stream`. При HTTP 404 или 405
+он проверяет размер и при наличии файла использует прежний маршрут `getbytes`.
+Конкретные REST-клиенты поддерживают асинхронное чтение с отменой.
+
+```csharp
+var httpFiles = new FileStorageRestService(settings);
+var httpFolders = new FolderStorageRestService(settings);
+await httpFiles.WriteToStreamAsync(internalId, "reports", output, token);
+await httpFolders.ReadAsync("document-42", "scan.pdf", "attachments", scanOutput, token);
+```
+
+Таймаут HttpClient распространяется на всю операцию копирования. При отмене в выходном
+потоке могут остаться полученные данные. Клиент оставляет этот поток открытым.
+Для ручного чтения используйте `OpenReadAsync` и освободите полученный поток после чтения.
 
 TCP-клиенты (`TcpFileStorageService`, `TcpFolderStorageService`) реализуют те же интерфейсы поверх
 TCP-протокола команд. С [Service.Registry](https://www.nuget.org/packages/Service.Registry) клиенты создаются

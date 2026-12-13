@@ -106,13 +106,15 @@ namespace FileStorage.Core.Helpers
 					var header = part.Header;
 					if (create && asyncIO)
 					{
-						if (request.Close && await AsyncDisk.SameBytesAsync(target, bytes, token).ConfigureAwait(false))
+						var existing = request.Close ? new FileInfo(target) : null;
+						if (existing != null && await AsyncDisk.SameBytesAsync(existing, bytes, token).ConfigureAwait(false))
 						{
 							files.Add(target);
 							return;
 						}
 						// Остальные блоки используют каталог уже открытой загрузки.
-						files.AddDirectory(Path.GetDirectoryName(path), true);
+						if (existing?.Exists != true || files is not FileStorageVirtual)
+							files.AddDirectory(Path.GetDirectoryName(path), true);
 						header = new UploadHeader(bytes.Length >= 8 ? BitConverter.ToUInt64(bytes.Span) : null,
 							FileSignatureDetector.PrefixExtension(bytes.Span, request.Close), request.Close);
 					}
@@ -121,7 +123,7 @@ namespace FileStorage.Core.Helpers
 					{
 						try
 						{
-							session._writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1, asyncIO ? FileOptions.Asynchronous : FileOptions.None);
+							session._writer = CreatePart(path, FileShare.Read, asyncIO);
 							reuse = true;
 						}
 						catch
@@ -182,6 +184,18 @@ namespace FileStorage.Core.Helpers
 			finally { gate.Release(); }
 		}
 
+		private static FileStream CreatePart(string path, FileShare share, bool asyncIO)
+		{
+			FileStream Create() => new(path, FileMode.CreateNew, FileAccess.Write, share, 1, asyncIO);
+			try { return Create(); }
+			catch (DirectoryNotFoundException)
+			{
+				// Параллельное удаление последнего файла освободило каталог.
+				Directory.CreateDirectory(Path.GetDirectoryName(path));
+				return Create();
+			}
+		}
+
 		private static async ValueTask<FileStream> OpenAsync(string path, bool create, CancellationToken token)
 		{
 			for (int attempt = 0; ; attempt++)
@@ -189,7 +203,8 @@ namespace FileStorage.Core.Helpers
 				token.ThrowIfCancellationRequested();
 				try
 				{
-					return new FileStream(path, create ? FileMode.CreateNew : FileMode.Append, FileAccess.Write,
+					if (create) return CreatePart(path, FileShare.None, true);
+					return new FileStream(path, FileMode.Append, FileAccess.Write,
 						FileShare.None, 1, FileOptions.Asynchronous);
 				}
 				catch (IOException ex) when (!create && ex.HResult == unchecked((int)0x80070020) && attempt < 4)

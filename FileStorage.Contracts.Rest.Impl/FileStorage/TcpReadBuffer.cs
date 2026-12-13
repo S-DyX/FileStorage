@@ -2,6 +2,8 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Contracts.Rest.Impl.FileStorage
 {
@@ -47,6 +49,23 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				position += size;
 			}
 			return _length - (int)skip;
+		}
+
+		internal async ValueTask<int> CopyToAsync(Stream output, byte[] fallback, long skip, CancellationToken token)
+		{
+			int length = _blocks == null ? fallback.Length : _length;
+			if (skip >= length) return 0;
+			int position = (int)skip;
+			while (position < length)
+			{
+				int block = _blocks == null ? length : _blockSize;
+				int offset = position % block;
+				int size = Math.Min(block - offset, length - position);
+				var data = _blocks == null ? fallback : _blocks[position / block];
+				await output.WriteAsync(data.AsMemory(offset, size), token).ConfigureAwait(false);
+				position += size;
+			}
+			return length - (int)skip;
 		}
 
 		public void Dispose()

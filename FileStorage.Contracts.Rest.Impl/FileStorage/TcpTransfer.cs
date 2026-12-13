@@ -3,6 +3,8 @@ using System;
 using System.Buffers;
 using System.Buffers.Text;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Text;
 
 namespace FileStorage.Contracts.Rest.Impl.FileStorage
@@ -27,6 +29,24 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		internal static void Upload(CommandTcpSocketClient client, string file, string folder,
 			string storage, string session, Stream input)
 		{
+			// Только обычный MemoryStream гарантирует точный остаток и отсутствие
+			// дополнительных данных за объявленной длиной.
+			if (input?.GetType() == typeof(MemoryStream))
+			{
+				long remaining = input.Length - input.Position;
+				if (remaining <= ChunkSize)
+				{
+					int size = (int)Math.Max(0, remaining);
+					var small = ArrayPool<byte>.Shared.Rent(size);
+					try
+					{
+						int read = input.Read(small, 0, size);
+						SendChunk(client, file, folder, storage, session, small, true, read);
+					}
+					finally { ArrayPool<byte>.Shared.Return(small); }
+					return;
+				}
+			}
 			var buffer = ArrayPool<byte>.Shared.Rent(ChunkSize);
 			try
 			{
@@ -72,8 +92,12 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		}
 
 		internal static void Download(CommandTcpSocketClient client, string file, string folder,
-			string storage, long length, Stream output)
+			string storage, Func<long> getLength, Stream output)
 		{
+			// Встроенный сервер заполняет диапазон до конца файла. Для короткого
+			// файла достаточно одного Read. Для полного блока ограничиваем дальнейшее
+			// чтение снимком размера, даже если источник продолжает расти.
+			long length = TcpResponse.ReadChunkSize;
 			long offset = 0;
 			while (offset < length)
 			{
@@ -86,6 +110,12 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				int written = buffer.CopyTo(output, read.Content, read.IsPartial ? 0 : offset);
 				if (!read.IsPartial || written == 0)
 					return;
+				if (offset == 0)
+				{
+					if (written < TcpResponse.ReadChunkSize && read.Length == TcpResponse.ReadChunkSize && read.Size <= written)
+						return;
+					length = getLength();
+				}
 				offset += written;
 			}
 		}
@@ -143,7 +173,41 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		// Отправляем только заполненную часть.
 		internal static void SendFrame(Stream output, TcpCommonMessage request)
 		{
-			var buffer = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.BufferCount ?? request.WriteCommand.Content.Length) + 2048);
+			var frame = Encode(request, out var rented);
+			try { output.Write(frame.Array, frame.Offset, frame.Count); }
+			finally { ArrayPool<byte>.Shared.Return(rented); }
+		}
+
+		// Кодировщик копирует вход в независимый кадр. Последний блок можно
+		// вернуть сразу, даже когда 1024 клиента ещё ожидают подтверждения.
+		internal sealed class UploadBuffer : IDisposable
+		{
+			internal byte[] Data { get; private set; }
+			internal UploadBuffer(int capacity) => Data = ArrayPool<byte>.Shared.Rent(capacity);
+			public void Dispose()
+			{
+				if (Data == null) return;
+				ArrayPool<byte>.Shared.Return(Data);
+				Data = null;
+			}
+		}
+
+		internal static async ValueTask SendFrameAsync(Stream output, TcpCommonMessage request, UploadBuffer source, CancellationToken token)
+		{
+			if (JsonConvert.DefaultSettings != null) request.WriteCommand.MaterializeContent();
+			var frame = Encode(request, out var rented);
+			try
+			{
+				request.WriteCommand.Content = null;
+				if (request.WriteCommand.IsClose) source.Dispose();
+				await output.WriteAsync(frame.AsMemory(), token).ConfigureAwait(false);
+			}
+			finally { ArrayPool<byte>.Shared.Return(rented); }
+		}
+
+		private static ArraySegment<byte> Encode(TcpCommonMessage request, out byte[] rented)
+		{
+			var buffer = rented = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.BufferCount ?? request.WriteCommand.Content.Length) + 2048);
 			try
 			{
 				int length;
@@ -162,16 +226,16 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 					// Нетипично длинные метаданные не помещаются в фиксированный буфер.
 					request.WriteCommand.MaterializeContent();
 					var fallback = Utf8.GetBytes(JsonConvert.SerializeObject(request)).AddHeader();
-					output.Write(fallback, 0, fallback.Length);
-					return;
+					return new ArraySegment<byte>(fallback);
 				}
 				buffer[0] = (byte)'@';
 				BitConverter.TryWriteBytes(buffer.AsSpan(1, 4), length - 6);
-				output.Write(buffer, 0, length);
+				return new ArraySegment<byte>(buffer, 0, length);
 			}
-			finally
+			catch
 			{
 				ArrayPool<byte>.Shared.Return(buffer);
+				throw;
 			}
 		}
 	}

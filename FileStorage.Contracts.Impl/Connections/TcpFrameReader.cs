@@ -30,7 +30,8 @@ namespace FileStorage.Contracts.Impl.Connections
 		/// </summary>
 		private const int MaxPlausibleFrameSize = 512 * 1024 * 1024;
 
-		private byte[] _buffer = new byte[InitialBufferSize];
+		private const int IdleSize = 1024;
+		private byte[] _buffer = new byte[IdleSize];
 		private int _count;
 		private byte[] _smallBuffer;
 
@@ -57,13 +58,18 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 
 		// Встроенный обработчик принимает данные сразу в свободный хвост кадра.
-		internal bool NeedsLargeBuffer => _count >= InitialBufferSize;
+		// Если заголовок уже задаёт большой кадр, ждём слот с буфером 1 КиБ.
+		// Промежуточный буфер 8 КиБ на каждого ожидающего не нужен.
+		internal bool NeedsLargeBuffer => _count >= IdleSize &&
+			BitConverter.ToInt32(_buffer, 1) > InitialBufferSize - HeaderSize - 1;
 
 		internal Memory<byte> ReceiveBuffer()
 		{
 			// Вызывается после получения разрешения на расширение.
 			int required = _count + 1;
-			if (NeedsLargeBuffer)
+			if (_count >= IdleSize && !NeedsLargeBuffer)
+				required = InitialBufferSize;
+			else if (NeedsLargeBuffer)
 			{
 				int length = BitConverter.ToInt32(_buffer, 1);
 				if (length > 0 && length < 512 * 1024)
@@ -184,7 +190,7 @@ namespace FileStorage.Contracts.Impl.Connections
 					// не копим кадр в памяти; соединение закрывается вызывающим кодом
 					_count = 0;
 					ReleaseBuffer();
-					_buffer = new byte[InitialBufferSize];
+					_buffer = new byte[IdleSize];
 					throw new TcpFrameTooLargeException(size, MaxFrameSize);
 				}
 
@@ -211,15 +217,25 @@ namespace FileStorage.Contracts.Impl.Connections
 				_count -= position;
 			}
 			// после большого кадра не держим большой буфер
-			if (pool && _buffer.Length > InitialBufferSize && !NeedsLargeBuffer)
+			if (pool && _buffer.Length > IdleSize && _count < IdleSize)
 			{
-				var small = _smallBuffer ?? new byte[InitialBufferSize];
+				var small = _smallBuffer ?? new byte[IdleSize];
 				Buffer.BlockCopy(_buffer, 0, small, 0, _count);
 				ReleaseBuffer();
 				_buffer = small;
 			}
+			else if (pool && _buffer.Length > InitialBufferSize && !NeedsLargeBuffer)
+			{
+				// Следующий кадр может быть склеен с большим. Не удерживаем
+				// большой массив после освобождения разрешения LargeFrames.
+				var tail = ArrayPool<byte>.Shared.Rent(InitialBufferSize);
+				Buffer.BlockCopy(_buffer, 0, tail, 0, _count);
+				ReleaseBuffer();
+				_smallBuffer = _buffer.Length == IdleSize ? _buffer : new byte[IdleSize];
+				_buffer = tail;
+			}
 			else if (_count == 0 && _buffer.Length > InitialBufferSize * 16)
-				_buffer = new byte[InitialBufferSize];
+				_buffer = new byte[IdleSize];
 
 			return commands;
 		}

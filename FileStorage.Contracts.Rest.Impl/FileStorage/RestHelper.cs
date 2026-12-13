@@ -2,7 +2,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Text;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -86,12 +86,51 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		/// <summary>
 		/// POST JSON. Если сервер ответил ошибкой — исключение: раньше ошибки записи терялись молча.
 		/// </summary>
-		public static void PostJson(HttpClient client, string url, object request)
+		public static void PostJson(HttpClient client, string url, SaveBytesRequest request)
 		{
-			using (var content = new StringContent(JsonConvert.SerializeObject(request), Encoding.UTF8, "application/json"))
-			using (var response = RunSyncUtil.RunSync(() => client.PostAsync(url, content)))
+			using var content = new ByteArrayContent(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(request));
+			content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+			using var response = RunSyncUtil.RunSync(() => client.PostAsync(url, content));
+			response.EnsureSuccessStatusCode();
+		}
+
+		// Keep the timeout active while consuming the body after ResponseHeadersRead.
+		internal static async Task DownloadAsync(HttpClient client, string api, string query, string storageName,
+			Stream output, CancellationToken token)
+		{
+			ArgumentNullException.ThrowIfNull(output);
+			string Url(string method) => WithName($"{api}{method}?{query}", storageName);
+			using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+			timeout.CancelAfter(client.Timeout);
+			var ct = timeout.Token;
+			using (var response = await client.GetAsync(Url("stream"), HttpCompletionOption.ResponseHeadersRead, ct)
+				.ConfigureAwait(false))
 			{
-				response.EnsureSuccessStatusCode();
+				if (response.StatusCode == HttpStatusCode.NoContent) return;
+				if (response.StatusCode != HttpStatusCode.NotFound && response.StatusCode != HttpStatusCode.MethodNotAllowed)
+				{
+					response.EnsureSuccessStatusCode();
+					await response.Content.CopyToAsync(output, ct).ConfigureAwait(false);
+					return;
+				}
+			}
+
+			// Older servers may only expose size/getbytes. Never retry after writing any data.
+			using var sizeResponse = await client.GetAsync(Url("size"), ct).ConfigureAwait(false);
+			if (sizeResponse.StatusCode == HttpStatusCode.NotFound) return;
+			sizeResponse.EnsureSuccessStatusCode();
+			var json = await sizeResponse.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+			long length = JsonConvert.DeserializeAnonymousType(json, new { Size = 0L })?.Size ?? 0;
+			for (long offset = 0; offset < length;)
+			{
+				long count = Math.Min(100000, length - offset);
+				var url = $"{Url("getbytes")}&offset={offset}&count={count}";
+				var chunk = await client.GetStringAsync(url, ct).ConfigureAwait(false);
+				var bytes = JsonConvert.DeserializeObject<GetBytesResult>(chunk)?.Bytes;
+				if (bytes == null || bytes.Length == 0 || bytes.Length > count)
+					throw new InvalidDataException("Invalid getbytes response");
+				await output.WriteAsync(bytes.AsMemory(), ct).ConfigureAwait(false);
+				offset += bytes.Length;
 			}
 		}
 
@@ -100,7 +139,12 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		/// </summary>
 		public static Stream OpenRead(HttpClient client, string url)
 		{
-			var response = RunSyncUtil.RunSync(() => client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead));
+			return RunSyncUtil.RunSync(() => OpenReadAsync(client, url, CancellationToken.None));
+		}
+
+		internal static async Task<Stream> OpenReadAsync(HttpClient client, string url, CancellationToken token)
+		{
+			var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
 			if (response.StatusCode == HttpStatusCode.NotFound || response.StatusCode == HttpStatusCode.NoContent)
 			{
 				response.Dispose();
@@ -109,7 +153,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			try
 			{
 				response.EnsureSuccessStatusCode();
-				var stream = RunSyncUtil.RunSync(() => response.Content.ReadAsStreamAsync());
+				var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
 				return new HttpResponseStream(response, stream);
 			}
 			catch
@@ -126,7 +170,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 	/// </summary>
 	internal sealed class NonDisposingStreamContent : HttpContent
 	{
-		private const int BufferSize = 81920;
+		private const int BufferSize = 64 * 1024;
 
 		private readonly Stream _stream;
 
@@ -185,6 +229,15 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			return _stream.Read(buffer, offset, count);
 		}
+
+		public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+			_stream.ReadAsync(buffer, offset, count, cancellationToken);
+
+		public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+			_stream.ReadAsync(buffer, cancellationToken);
+
+		public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) =>
+			_stream.CopyToAsync(destination, bufferSize, cancellationToken);
 
 		public override void Flush()
 		{

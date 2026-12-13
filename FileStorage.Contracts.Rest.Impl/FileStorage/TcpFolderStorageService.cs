@@ -201,7 +201,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			var folderId = externalFolderId.GetSha1Hash();
 			var fileId = externalFileId.GetSha1Hash();
 			TcpTransfer.Download(_client, fileId, folderId, storageName,
-				GetSize(externalFolderId, externalFileId, storageName), stream);
+				() => GetSize(externalFolderId, externalFileId, storageName), stream);
 		}
 
 		/// <summary>

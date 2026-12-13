@@ -8,6 +8,8 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Contracts.Rest.Impl.FileStorage
 {
@@ -404,7 +406,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			// Блоки по 64 КБ, у последнего — признак закрытия. Раньше при размере потока, кратном блоку,
 			// файл не закрывался, а каждый блок копировался через Take().ToArray().
-			stream.WriteChunks(64 * 1024, (chunk, close) => Write(fileId, chunk, storageName, close, sessionId));
+			stream.WriteChunksCore(64 * 1024, (chunk, close) => Write(fileId, chunk, storageName, close, sessionId), reuse: true);
 		}
 		/// <summary>
 		/// Load data from FS to Stream
@@ -414,28 +416,21 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		/// <param name="stream"></param>
 		public void WriteToStream(string fileId, string storageName, Stream stream)
 		{
-			const int constSize = 100000;
-			long offset = 0;
-			long size = constSize;
-			var totalLen = GetSize(fileId, storageName);
-			if (totalLen == 0)
-				return;
-			byte[] bytes;
-			do
-			{
-				if (offset + size > totalLen)
-				{
-					size = totalLen - offset;
-				}
-
-				bytes = GetBytes(fileId, offset, size, storageName);
-				// пустой ответ раньше приводил к бесконечному циклу: offset не увеличивался
-				if (bytes == null || bytes.Length == 0)
-					return;
-				stream.Write(bytes, 0, bytes.Length);
-				offset += bytes.Length;
-			} while (offset < totalLen);
+			RunSyncUtil.RunSync(() => WriteToStreamAsync(fileId, storageName, stream));
 		}
+
+		/// <summary>Downloads to the caller's stream without closing it.</summary>
+		public Task WriteToStreamAsync(string fileId, string storageName, Stream stream,
+			CancellationToken cancellationToken = default) =>
+			RestHelper.DownloadAsync(ClientFactory.CreateClient(), _apiV1,
+				$"id={RestHelper.Encode(fileId)}", storageName, stream, cancellationToken);
+
+		/// <summary>Opens a streaming response. Dispose the returned stream after reading.</summary>
+		public Task<Stream> OpenReadAsync(string fileId, string storageName,
+			CancellationToken cancellationToken = default) =>
+			RestHelper.OpenReadAsync(ClientFactory.CreateClient(),
+				RestHelper.WithName($"{_apiV1}stream?id={RestHelper.Encode(fileId)}", storageName), cancellationToken);
+
 
 		/// <summary>
 		/// Partial read 

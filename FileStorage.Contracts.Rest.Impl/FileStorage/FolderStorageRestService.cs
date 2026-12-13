@@ -7,6 +7,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Contracts.Rest.Impl.FileStorage
 {
@@ -155,26 +157,26 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			if (stream.CanSeek && stream.Length - stream.Position == 0)
 				return;
 			// Блоки по 64 КБ, у последнего — признак закрытия.
-			stream.WriteChunks(64 * 1024, (chunk, close) => Write(externalFolderId, externalFileId, storageName, chunk, close, sessionId));
+			stream.WriteChunksCore(64 * 1024, (chunk, close) => Write(externalFolderId, externalFileId, storageName, chunk, close, sessionId), reuse: true);
 		}
 
 		public void Read(string externalFolderId, string externalFileId, string storageName, Stream stream)
 		{
-			// Раньше сюда передавались уже захешированные id, а GetSize и Read хешировали их ещё раз:
-			// запрашивался несуществующий файл, и в поток ничего не записывалось.
-			const int constSize = 100000;
-			long offset = 0;
-			var totalLen = GetSize(externalFolderId, externalFileId, storageName);
-			while (offset < totalLen)
-			{
-				var size = Math.Min(constSize, totalLen - offset);
-				var bytes = Read(externalFolderId, externalFileId, offset, size, storageName);
-				if (bytes == null || bytes.Length == 0)
-					return;
-				stream.Write(bytes, 0, bytes.Length);
-				offset += bytes.Length;
-			}
+			RunSyncUtil.RunSync(() => ReadAsync(externalFolderId, externalFileId, storageName, stream));
 		}
+
+		/// <summary>Downloads to the caller's stream without closing it.</summary>
+		public Task ReadAsync(string externalFolderId, string externalFileId, string storageName, Stream stream,
+			CancellationToken cancellationToken = default) =>
+			RestHelper.DownloadAsync(ClientFactory.CreateClient(), _apiV1,
+				$"folderId={externalFolderId.GetSha1Hash()}&fileId={externalFileId.GetSha1Hash()}", storageName, stream, cancellationToken);
+
+		/// <summary>Opens a streaming response. Dispose the returned stream after reading.</summary>
+		public Task<Stream> OpenReadAsync(string externalFolderId, string externalFileId, string storageName,
+			CancellationToken cancellationToken = default) =>
+			RestHelper.OpenReadAsync(ClientFactory.CreateClient(),
+				RestHelper.WithName($"{_apiV1}stream?folderId={externalFolderId.GetSha1Hash()}&fileId={externalFileId.GetSha1Hash()}", storageName), cancellationToken);
+
 		public byte[] Read(string externalFolderId, string externalFileId, long offset, long size, string storageName)
 		{
 			if (size <= 0)

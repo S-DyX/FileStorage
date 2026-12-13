@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants Condition="'$(Legacy)' != 'true'">$(DefineConstants);HTTP_ASYNC</DefineConstants>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../FileStorage.Api.Host/FileStorage.Api.Host.csproj" />
+    <ProjectReference Include="../../FileStorage.Contracts.Rest.Impl/FileStorage.Contracts.Rest.Impl.csproj" />
+  </ItemGroup>
+</Project>

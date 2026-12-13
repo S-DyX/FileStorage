@@ -138,9 +138,19 @@ namespace FileStorage.Core
 		/// <param name="to">file name</param>
 		public void Move(string @from, string to)
 		{
-			File.Move(@from, to, true);
-			Add(to);
-			Delete(@from);
+			try { File.Move(@from, to, true); }
+			catch (DirectoryNotFoundException) when (File.Exists(@from) && !Directory.Exists(Path.GetDirectoryName(to)))
+			{
+				// Последний файл мог быть удалён после создания каталога назначения.
+				Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(to)));
+				File.Move(@from, to, true);
+			}
+			// После Move старое имя уже свободно и может принадлежать новой загрузке.
+			lock (_sync)
+			{
+				_files.Remove(GetKey(@from));
+				_files.GetOrAdd(GetKey(to), out _);
+			}
 		}
 
 		/// <summary>
@@ -234,6 +244,19 @@ namespace FileStorage.Core
 				Directory.CreateDirectory(directory);
 			}
 		}
+		// После удаления одного файла нельзя вызывать DeleteDirectory: между
+		// проверкой и удалением в каталоге могла начаться другая загрузка.
+		internal static void TryRemoveEmptyDirectory(string directory)
+		{
+			try
+			{
+				if (!Directory.EnumerateFileSystemEntries(directory).Any())
+					Directory.Delete(directory, recursive: false);
+			}
+			catch (IOException) { /* Уже удалён, занят или перестал быть пустым. */ }
+			catch (UnauthorizedAccessException) { /* Очистка необязательна. */ }
+		}
+
 		/// <summary>
 		/// <see cref="IFileStorageVirtual.DeleteDirectory(string)"/>
 		/// </summary>

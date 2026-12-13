@@ -104,9 +104,10 @@ namespace FileStorage.Core
 			var archiveTo = FileArchive.GetArchiveName(fileNameTo);
 			// Если id — это хеш содержимого (SaveAsHash), файл с тем же id и размером уже тот же самый:
 			// побайтное сравнение (чтение обоих файлов целиком) не нужно. Для явного id сравниваем содержимое.
-			var sameFile = target.Exists && target.Length == length && (contentAddressed || (prepared?.Same ?? StreamHelper.FilesAreEqual(fileNameTo, filenameFrom)));
+			var sameFile = (contentAddressed || prepared?.Same != false) && target.Exists && target.Length == length &&
+				(contentAddressed || prepared?.Same == true || StreamHelper.FilesAreEqual(fileNameTo, filenameFrom));
 			// сохранённый ранее файл мог быть сжат: для хеша содержимого достаточно сравнить размер
-			var sameArchive = !target.Exists && contentAddressed && _fileStorageVirtual.Exists(archiveTo) && FileArchive.GetLength(archiveTo) == length;
+			var sameArchive = contentAddressed && !target.Exists && _fileStorageVirtual.Exists(archiveTo) && FileArchive.GetLength(archiveTo) == length;
 			if (sameFile || sameArchive)
 			{
 				// такой же файл уже сохранён (например, повторный SaveAsHash) — перезаписывать не нужно
@@ -313,11 +314,8 @@ namespace FileStorage.Core
 				_fileStorageVirtual.Delete(fileName);
 			if (archived)
 				_fileStorageVirtual.Delete(archive);
-			// каталог мог исчезнуть раньше, чем обновился кеш; корень хранилища не удаляем
-			if (!IsRootDirectory(directory) && Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any())
-			{
-				_fileStorageVirtual.DeleteDirectory(directory);
-			}
+			if (!IsRootDirectory(directory))
+				FileStorageVirtual.TryRemoveEmptyDirectory(directory);
 			_log.Write(new EventMessage()
 			{
 				Type = EventType.FileDelete,

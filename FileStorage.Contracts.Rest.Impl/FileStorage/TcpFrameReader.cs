@@ -4,6 +4,8 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -18,7 +20,8 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		private const int Decoded = Block / 4 * 3;
 		private readonly Socket _socket;
 		private readonly long _deadline;
-		private readonly byte[] _buffer = ArrayPool<byte>.Shared.Rent(Block);
+		private readonly CancellationToken? _asyncToken;
+		private byte[] _buffer;
 		internal bool InFrame { get; private set; }
 
 		internal TcpFrameReader(Socket socket, int timeout)
@@ -27,51 +30,84 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			_deadline = Environment.TickCount64 + timeout;
 		}
 
-		public void Dispose() => ArrayPool<byte>.Shared.Return(_buffer);
+		internal TcpFrameReader(Socket socket, CancellationToken token)
+		{
+			_socket = socket;
+			_asyncToken = token;
+		}
 
-		private void Fill(Span<byte> destination)
+		public void Dispose()
+		{
+			if (_buffer != null) ArrayPool<byte>.Shared.Return(_buffer);
+			_buffer = null;
+		}
+
+		private async ValueTask Fill(Memory<byte> destination)
 		{
 			while (!destination.IsEmpty)
 			{
-				long remaining = _deadline - Environment.TickCount64;
-				if (remaining <= 0 || !_socket.Poll((int)Math.Min(int.MaxValue, remaining * 1000), SelectMode.SelectRead))
-					throw new TimeoutException();
-				int n = _socket.Receive(destination, SocketFlags.None);
+				int n;
+				if (_asyncToken is CancellationToken token)
+					n = await _socket.ReceiveAsync(destination, SocketFlags.None, token).ConfigureAwait(false);
+				else
+				{
+					long remaining = _deadline - Environment.TickCount64;
+					if (remaining <= 0 || !_socket.Poll((int)Math.Min(int.MaxValue, remaining * 1000), SelectMode.SelectRead))
+						throw new TimeoutException();
+					n = _socket.Receive(destination.Span, SocketFlags.None);
+				}
 				if (n == 0)
 					throw new EndOfStreamException("TCP connection closed");
+				if (!InFrame && destination.Span[..n].IndexOf((byte)'@') >= 0)
+					InFrame = true;
 				destination = destination.Slice(n);
 			}
 		}
 
 		internal TcpCommonMessage Read(TcpReadBuffer destination)
 		{
-			Span<byte> header = stackalloc byte[5];
+			// Синхронный путь использует только Socket.Receive.
+			if (_asyncToken.HasValue) throw new InvalidOperationException();
+			return ReadAsync(destination).GetAwaiter().GetResult();
+		}
+
+		internal async ValueTask<TcpCommonMessage> ReadAsync(TcpReadBuffer destination)
+		{
+			Memory<byte> header = new byte[5];
 			int have = 0;
 			while (true)
 			{
-				Fill(header.Slice(have, have == 0 ? 1 : header.Length - have));
-				if (have == 0 && header[0] != '@')
-					continue;
-				InFrame = true;
-				if (have == 0)
-					Fill(header.Slice(1));
-				int size = BitConverter.ToInt32(header.Slice(1));
-				if (size < 0 || size > MaxFrameSize)
+				// Первые пять байтов целиком, не захватывая следующий кадр.
+				await Fill(header[have..]).ConfigureAwait(false);
+				int size = BitConverter.ToInt32(header.Span[1..]);
+				if (header.Span[0] != '@' || size < 0 || size > MaxFrameSize)
 				{
-					int next = header.Slice(1).IndexOf((byte)'@') + 1;
+					int next = header.Span.Slice(1).IndexOf((byte)'@') + 1;
 					have = next == 0 ? 0 : header.Length - next;
 					header.Slice(next, have).CopyTo(header);
 					continue;
 				}
 
 				int n = Math.Min(size, Block);
-				Fill(_buffer.AsSpan(0, n));
+				// Короткий ответ Write или GetSize читаем вместе с завершающим '#'.
+				int take = size < 4096 ? n + 1 : n;
+				if (_buffer == null || _buffer.Length < take)
+				{
+					Dispose();
+					_buffer = ArrayPool<byte>.Shared.Rent(take);
+				}
+				await Fill(_buffer.AsMemory(0, take)).ConfigureAwait(false);
+				if (take > n)
+				{
+					InFrame = false;
+					return _buffer[n] == '#' ? Deserialize(_buffer, n) : null;
+				}
 				// Даже один неполный блок может развернуться в большую строку UTF-16.
 				bool streamContent = size > Block || (destination != null && size >= 4096);
-				var message = streamContent ? ReadContent(n, size - n, destination) : null;
-				Fill(header.Slice(0, 1));
+				var message = streamContent ? await ReadContent(n, size - n, destination).ConfigureAwait(false) : null;
+				await Fill(header.Slice(0, 1)).ConfigureAwait(false);
 				InFrame = false;
-				if (header[0] != '#')
+				if (header.Span[0] != '#')
 					return null;
 				return streamContent ? message : Deserialize(_buffer, n);
 			}
@@ -106,12 +142,12 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			return -1;
 		}
 
-		private TcpCommonMessage ReadContent(int prefix, int remaining, TcpReadBuffer destination)
+		private async ValueTask<TcpCommonMessage> ReadContent(int prefix, int remaining, TcpReadBuffer destination)
 		{
 			using var metadata = new MemoryStream();
 			int start = FindContent(_buffer.AsSpan(0, prefix));
 			if (start < 0)
-				return ReadRest(metadata, prefix, remaining);
+				return await ReadRest(metadata, prefix, remaining).ConfigureAwait(false);
 
 			// В малом кадре сохраняем прежний разбор нестандартного Base64 через Json.NET.
 			if (remaining == 0)
@@ -125,46 +161,46 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			int buffered = prefix - start;
 			Buffer.BlockCopy(_buffer, start, _buffer, 0, buffered);
 			var blocks = new List<byte[]>();
-			Span<byte> quote = stackalloc byte[1];
+			var quote = new byte[1];
 			try
 			{
 				while (true)
 				{
 					int take = Math.Min(Block - buffered, remaining);
-					Fill(_buffer.AsSpan(buffered, take));
+					await Fill(_buffer.AsMemory(buffered, take)).ConfigureAwait(false);
 					remaining -= take;
 					buffered += take;
-					var span = _buffer.AsSpan(0, buffered);
-					int end = span.IndexOf((byte)'"');
+					var span = _buffer.AsMemory(0, buffered);
+					int end = span.Span.IndexOf((byte)'"');
 					var encoded = end < 0 ? span : span.Slice(0, end);
 					if (end < 0 && remaining == 0)
 						throw new InvalidDataException("Unterminated TCP content");
 
 					// Неканонический JSON (например, экранированные слеши) оставляем
 					// штатному десериализатору. Полные блоки не содержат padding.
-					if (end < 0 && encoded[^1] == '=' && encoded.IndexOf((byte)'\\') < 0)
+					if (end < 0 && encoded.Span[^1] == '=' && encoded.Span.IndexOf((byte)'\\') < 0)
 					{
-						Fill(quote);
+						await Fill(quote).ConfigureAwait(false);
 						remaining--;
 						if (quote[0] != '"')
 							throw new InvalidDataException("Invalid TCP padding");
 						end = buffered;
 						metadata.WriteByte(quote[0]);
 					}
-					if (encoded.IndexOf((byte)'\\') >= 0 || (end < 0 && encoded.IndexOf((byte)'=') >= 0))
+					if (encoded.Span.IndexOf((byte)'\\') >= 0 || (end < 0 && encoded.Span.IndexOf((byte)'=') >= 0))
 					{
 						foreach (var block in blocks)
 						{
 							Base64.EncodeToUtf8InPlace(block, Decoded, out int written);
 							metadata.Write(block, 0, written);
 						}
-						return ReadRest(metadata, buffered, remaining);
+						return await ReadRest(metadata, buffered, remaining).ConfigureAwait(false);
 					}
 
 					if (end >= 0)
 					{
 						metadata.Write(_buffer, end, buffered - end);
-						if (Base64.DecodeFromUtf8InPlace(span.Slice(0, end), out int tail) != OperationStatus.Done)
+						if (Base64.DecodeFromUtf8InPlace(span.Span.Slice(0, end), out int tail) != OperationStatus.Done)
 							throw new InvalidDataException("Invalid TCP Base64");
 						if (destination != null)
 						{
@@ -172,12 +208,12 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 							// RequestId и статуса. В пользовательский Stream пока не пишем.
 							destination.Take(blocks, Decoded, _buffer, tail);
 							blocks = null;
-							return ReadRest(metadata, 0, remaining);
+							return await ReadRest(metadata, 0, remaining).ConfigureAwait(false);
 						}
 						int total = blocks.Count * Decoded;
 						var result = new byte[total + tail];
 						Buffer.BlockCopy(_buffer, 0, result, total, tail);
-						var message = ReadRest(metadata, 0, remaining);
+						var message = await ReadRest(metadata, 0, remaining).ConfigureAwait(false);
 						for (int i = 0; i < blocks.Count; i++)
 							Buffer.BlockCopy(blocks[i], 0, result, i * Decoded, Decoded);
 						if (message?.ReadCommand == null)
@@ -188,7 +224,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 					var decoded = ArrayPool<byte>.Shared.Rent(Block);
 					blocks.Add(decoded);
-					Decode(encoded, decoded.AsSpan(0, Decoded));
+					Decode(encoded.Span, decoded.AsSpan(0, Decoded));
 					buffered = 0;
 				}
 			}
@@ -207,13 +243,13 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				throw new InvalidDataException("Invalid TCP Base64");
 		}
 
-		private TcpCommonMessage ReadRest(MemoryStream metadata, int buffered, int remaining)
+		private async ValueTask<TcpCommonMessage> ReadRest(MemoryStream metadata, int buffered, int remaining)
 		{
 			metadata.Write(_buffer, 0, buffered);
 			while (remaining > 0)
 			{
 				int take = Math.Min(remaining, Block);
-				Fill(_buffer.AsSpan(0, take));
+				await Fill(_buffer.AsMemory(0, take)).ConfigureAwait(false);
 				metadata.Write(_buffer, 0, take);
 				remaining -= take;
 			}

@@ -76,7 +76,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		public void WriteToStream(string fileId, string storageName, Stream stream)
 		{
 			TcpTransfer.Download(_client, fileId, null, storageName,
-				GetSize(fileId, storageName), stream);
+				() => GetSize(fileId, storageName), stream);
 		}
 
 
