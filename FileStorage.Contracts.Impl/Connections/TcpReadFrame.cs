@@ -11,8 +11,8 @@ namespace FileStorage.Contracts.Impl.Connections
 {
 	internal static class TcpReadFrame
 	{
-		// 48 КиБ дают 64 КиБ Base64. Только последний блок может содержать '='.
-		private const int ChunkSize = 48 * 1024;
+		// 96 КиБ дают 128 КиБ Base64. Только последний блок может содержать '='.
+		private const int ChunkSize = 96 * 1024;
 		private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
 		// Получаем точную позицию между кавычками пустого Content, не ищем
@@ -57,25 +57,49 @@ namespace FileStorage.Contracts.Impl.Connections
 			frame.WriteByte((byte)'#');
 			var bytes = frame.GetBuffer();
 			BitConverter.TryWriteBytes(bytes.AsSpan(1, 4), length);
-			await output.WriteAsync(bytes.AsMemory(0, split), token).ConfigureAwait(false);
-			var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+			if (count == 0)
+			{
+				await output.WriteAsync(bytes.AsMemory(0, (int)frame.Length), token).ConfigureAwait(false);
+				return;
+			}
+			// Раздельные области позволяют кодировать вперёд без перемещения данных.
+			int block = Math.Min(ChunkSize, count);
+			int capacity = Base64.GetMaxEncodedToUtf8Length(block);
+			var buffer = ArrayPool<byte>.Shared.Rent(block + capacity + 1024);
 			try
 			{
+				int prefix = split;
+				if (prefix <= 1024) bytes.AsSpan(0, prefix).CopyTo(buffer);
+				else
+				{
+					await output.WriteAsync(bytes.AsMemory(0, prefix), token).ConfigureAwait(false);
+					prefix = 0;
+				}
+				int source = buffer.Length - block;
 				while (count > 0)
 				{
 					int size = Math.Min(ChunkSize, count);
 					int filled = 0;
 					while (filled < size)
 					{
-						int n = await input.ReadAsync(buffer.AsMemory(filled, size - filled), token).ConfigureAwait(false);
+						int n = await input.ReadAsync(buffer.AsMemory(source + filled, size - filled), token).ConfigureAwait(false);
 						if (n == 0)
 							throw new EndOfStreamException("File truncated during TCP transfer");
 						filled += n;
 					}
-					if (Base64.EncodeToUtf8InPlace(buffer, size, out int encoded) != OperationStatus.Done)
+					if (Base64.EncodeToUtf8(buffer.AsSpan(source, size), buffer.AsSpan(prefix, capacity), out _, out int encoded) != OperationStatus.Done)
 						throw new InvalidDataException("Base64 encoding failed");
-					await output.WriteAsync(buffer.AsMemory(0, encoded), token).ConfigureAwait(false);
 					count -= size;
+					int send = prefix + encoded;
+					prefix = 0;
+					if (count == 0 && frame.Length - split <= buffer.Length - send)
+					{
+						int suffix = (int)frame.Length - split;
+						bytes.AsSpan(split, suffix).CopyTo(buffer.AsSpan(send));
+						await output.WriteAsync(buffer.AsMemory(0, send + suffix), token).ConfigureAwait(false);
+						return;
+					}
+					await output.WriteAsync(buffer.AsMemory(0, send), token).ConfigureAwait(false);
 				}
 			}
 			finally

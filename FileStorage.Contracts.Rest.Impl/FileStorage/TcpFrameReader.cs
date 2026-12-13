@@ -78,7 +78,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		}
 
 		private static TcpCommonMessage Deserialize(byte[] bytes, int length) =>
-			JsonConvert.DeserializeObject<TcpCommonMessage>(Encoding.UTF8.GetString(bytes, 0, length));
+			TcpJson.Deserialize<TcpCommonMessage>(Encoding.UTF8.GetString(bytes, 0, length));
 
 		// Только значение ReadCommand.Content. Строки с экранированными кавычками
 		// и одноимённые поля других объектов не влияют на поиск.

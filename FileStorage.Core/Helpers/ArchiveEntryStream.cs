@@ -29,7 +29,7 @@ namespace FileStorage.Core.Helpers
 			catch { file.Dispose(); throw; }
 		}
 
-		private ArchiveEntryStream(ZipArchive zip)
+		internal ArchiveEntryStream(ZipArchive zip)
 		{
 			_zip = zip;
 			Length = zip.Entries[0].Length;

@@ -23,13 +23,13 @@ public partial class ResourceTests
     {
         var method = typeof(TcpClientContainer).Assembly.GetType("FileStorage.Contracts.Impl.Connections.TcpReadFrame")
             .GetMethod("WriteAsync", BindingFlags.Static | BindingFlags.NonPublic);
-        foreach (int length in new[] { 1, 2, 3, 49151, 49152, 49153, 131073 })
+        foreach (int length in new[] { 0, 1, 2, 3, 49151, 49152, 49153, 98303, 98304, 98305, 131073, 196608 })
         {
             var bytes = new byte[length];
             new Random(length).NextBytes(bytes);
             var reply = new TcpCommonMessage
             {
-                RequestId = "юникод\"\\#", Type = TcpMessageType.Read,
+                RequestId = length == 98305 ? new string('я', 1800) : "юникод\"\\#", Type = TcpMessageType.Read,
                 ReadCommand = new ReadMessage { FileId = "a\"b", Content = Array.Empty<byte>() }
             };
             using var output = new MemoryStream();
@@ -40,7 +40,7 @@ public partial class ResourceTests
             using var expected = SocketExt.SerializeFrame(reply);
             Assert.True(expected.ToArray().SequenceEqual(output.ToArray()));
             reply.ReadCommand.Content = Array.Empty<byte>();
-            await Assert.ThrowsAsync<EndOfStreamException>(Send);
+            if (length > 0) await Assert.ThrowsAsync<EndOfStreamException>(Send);
         }
     }
 

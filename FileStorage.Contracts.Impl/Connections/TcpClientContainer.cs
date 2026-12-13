@@ -296,12 +296,12 @@ namespace FileStorage.Contracts.Impl.Connections
 				reader.ReleaseBuffer();
 				if (reserved)
 					_limits.LargeFrames.Release();
-				try { _uploads?.Abort(_localLogger); }
+				try { if (_uploads != null) await _uploads.AbortAsync(_localLogger).ConfigureAwait(false); }
 				finally { Stop(); }
 			}
 		}
 
-		private async ValueTask ReplyAsync(MessageProcessingService service, (string Json, byte[] Content) command)
+		private async ValueTask ReplyAsync(MessageProcessingService service, (string Json, byte[] Content, int Count) command)
 		{
 			ArmDeadline(Environment.TickCount64);
 			var message = service.ParseCommand(command, out var reply);
@@ -314,8 +314,8 @@ namespace FileStorage.Contracts.Impl.Connections
 				Stream content = null;
 				int count = 0;
 				if (message != null)
-					reply = service.ProcessCommand(message, this, out content, out count);
-				using var input = content;
+					(reply, content, count) = await service.ProcessCommandAsync(message, command.Content == null ? null : command.Count, this, _stop.Token).ConfigureAwait(false);
+				await using var input = content;
 				if (reply == null)
 					return;
 				ArmDeadline(Environment.TickCount64);

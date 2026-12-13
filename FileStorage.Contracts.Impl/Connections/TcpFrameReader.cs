@@ -70,7 +70,8 @@ namespace FileStorage.Contracts.Impl.Connections
 					required = Math.Max(required, length + HeaderSize + 1);
 			}
 			EnsureCapacity(required, true);
-			return _buffer.AsMemory(_count, Math.Min(_buffer.Length - _count, 64 * 1024));
+			int available = required > _count + 1 ? required - _count : 64 * 1024;
+			return _buffer.AsMemory(_count, Math.Min(_buffer.Length - _count, available));
 		}
 
 		internal List<string> ParseText(int count) =>
@@ -89,38 +90,34 @@ namespace FileStorage.Contracts.Impl.Connections
 			_payload = null;
 		}
 
-		private bool TryDecode(ref Utf8JsonReader reader, out byte[] bytes)
+		private bool TryDecode(ReadOnlySpan<byte> value, out byte[] bytes, out int length)
 		{
-			var value = reader.ValueSpan;
 			if (PoolWrites && _payload == null && value.Length >= 4096 && value.Length <= Base64.GetMaxEncodedToUtf8Length(256 * 1024) &&
 				value.Length % 4 == 0)
 			{
-				int length = value.Length / 4 * 3;
+				length = value.Length / 4 * 3;
 				if (value[^1] == '=') length--;
 				if (value[^2] == '=') length--;
-				// Контракт Content требует точной длины, включая последний блок.
-				if (System.Numerics.BitOperations.IsPow2(length))
+				_payload = Payloads.Rent(length);
+				if (Base64.DecodeFromUtf8(value, _payload, out int used, out int written) == OperationStatus.Done &&
+					used == value.Length && written == length)
 				{
-					_payload = Payloads.Rent(length);
-					if (_payload.Length == length &&
-						Base64.DecodeFromUtf8(value, _payload, out int used, out int written) == OperationStatus.Done &&
-						used == value.Length && written == length)
-					{
-						bytes = _payload;
-						return true;
-					}
-					ReleasePayload();
+					bytes = _payload;
+					return true;
 				}
+				ReleasePayload();
 			}
-			return reader.TryGetBytesFromBase64(out bytes);
+			length = 0;
+			bytes = null;
+			return false;
 		}
 
-		private Func<byte[], int, int, (string Json, byte[] Content)> _parseRequest;
+		private Func<byte[], int, int, (string Json, byte[] Content, int Count)> _parseRequest;
 
-		internal List<(string Json, byte[] Content)> ParseReceived(int count) =>
+		internal List<(string Json, byte[] Content, int Count)> ParseReceived(int count) =>
 			Parse(count, _parseRequest ??= ParseRequest, pool: true);
 
-		private (string Json, byte[] Content) ParseRequest(byte[] buffer, int offset, int length)
+		private (string Json, byte[] Content, int Count) ParseRequest(byte[] buffer, int offset, int length)
 		{
 			// Для обычного Write декодируем только Content, остальное по-прежнему
 			// разбирает Json.NET. Не меняем кадр до успешного разбора Base64.
@@ -139,20 +136,26 @@ namespace FileStorage.Contracts.Impl.Connections
 							write = reader.ValueTextEquals("WriteCommand");
 						if (!write || reader.CurrentDepth != 2 || !reader.ValueTextEquals("Content"))
 							continue;
-						if (reader.Read() && reader.TokenType == JsonTokenType.String &&
-							TryDecode(ref reader, out var bytes))
+						int start = (int)reader.BytesConsumed + 1;
+						int end = start <= body.Length && body[start - 1] == '"'
+							? body[start..].IndexOf((byte)'"') : -1;
+						if (end >= 0 && TryDecode(body.Slice(start, end), out var bytes, out int count))
+							end += start;
+						else if (reader.Read() && reader.TokenType == JsonTokenType.String &&
+							reader.TryGetBytesFromBase64(out bytes))
 						{
-							int start = (int)reader.TokenStartIndex + 1;
-							int end = (int)reader.BytesConsumed - 1;
-							body.Slice(end).CopyTo(body.Slice(start));
-							return (Encoding.UTF8.GetString(body.Slice(0, length - end + start)), bytes);
+							count = bytes.Length;
+							start = (int)reader.TokenStartIndex + 1;
+							end = (int)reader.BytesConsumed - 1;
 						}
-						break;
+						else break;
+						body.Slice(end).CopyTo(body.Slice(start));
+						return (Encoding.UTF8.GetString(body.Slice(0, length - end + start)), bytes, count);
 					}
 				}
 				catch (JsonException) { /* Сохраняем обработку ошибок в MapData. */ }
 			}
-			return (Encoding.UTF8.GetString(body), null);
+			return (Encoding.UTF8.GetString(body), null, 0);
 		}
 
 		private List<T> Parse<T>(int count, Func<byte[], int, int, T> parse, bool pool = false)

@@ -135,7 +135,9 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				try
 				{
 					_clientSocket = new TcpClient(AddressFamily.InterNetwork);
-					_clientSocket.ReceiveBufferSize = 65536;
+					_clientSocket.ReceiveBufferSize = 128 * 1024;
+					_clientSocket.SendBufferSize = 384 * 1024;
+					_clientSocket.NoDelay = true;
 					_clientSocket.ReceiveTimeout = 700;
 					_clientSocket.SendTimeout = 1000;
 					using (timeout.Token.Register(_clientSocket.Dispose))

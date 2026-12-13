@@ -133,6 +133,13 @@ On disconnect the server removes unfinished parts created by that connection. It
 write time first unless an open handle on Windows already prevents writes and deletion.
 After a disconnect, restart the upload with a new SessionId.
 
+The built-in TCP handlers use asynchronous disk I/O for Read and Write, including comparison,
+compression and cache population. Upload buffers are reused even for partial blocks. Only the
+decoded bytes are written. When comparing staged files of at least 1 MiB, the server checks
+the tail and midpoint for differences before scanning all bytes. A match always requires a
+full comparison before skipping a replacement. File opens, metadata
+and renames remain synchronous. Custom services keep their existing contracts.
+
 ### Compression (optional)
 
 Compression is enabled with the defaults below; the `Compression` section overrides only the keys it contains.

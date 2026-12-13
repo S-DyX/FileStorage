@@ -3,6 +3,8 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Core.Helpers
 {
@@ -214,6 +216,39 @@ namespace FileStorage.Core.Helpers
 			{
 				return Detect(stream);
 			}
+		}
+
+		// null означает недостаточный префикс, пустая строка — неизвестный формат.
+		internal static string PrefixExtension(ReadOnlySpan<byte> bytes, bool complete)
+		{
+			if (!complete && bytes.Length < HeaderSize) return null;
+			var type = Detect(bytes[..Math.Min(bytes.Length, HeaderSize)], bytes.Length < HeaderSize);
+			if (ReferenceEquals(type, OleCompound))
+			{
+				if (!OleRange(bytes, out var offset, out var size)) return Doc.Extension;
+				if (offset + size > bytes.Length) return complete ? Doc.Extension : null;
+				return DetectOleDirectory(bytes.Slice((int)offset, size)).Extension;
+			}
+			if (type != null) return type.Extension;
+			if (bytes.Length < IsoSignatureOffset + 5) return complete ? string.Empty : null;
+			return bytes.Slice(IsoSignatureOffset, 5).SequenceEqual("CD001"u8) ? Iso.Extension : string.Empty;
+		}
+
+		internal static async ValueTask<string> ReadExtensionAsync(FileStream input, CancellationToken token)
+		{
+			var buffer = ArrayPool<byte>.Shared.Rent(IsoSignatureOffset + 5);
+			try
+			{
+				int n = await AsyncDisk.FillAsync(input, buffer.AsMemory(0, IsoSignatureOffset + 5), token).ConfigureAwait(false);
+				var extension = PrefixExtension(buffer.AsSpan(0, n), input.Length <= n);
+				if (extension != null) return extension;
+				if (!OleRange(buffer.AsSpan(0, n), out var offset, out var size) || offset + size > input.Length)
+					return Doc.Extension;
+				input.Position = offset;
+				int read = await AsyncDisk.FillAsync(input, buffer.AsMemory(0, size), token).ConfigureAwait(false);
+				return DetectOleDirectory(buffer.AsSpan(0, read)).Extension;
+			}
+			finally { ArrayPool<byte>.Shared.Return(buffer); }
 		}
 
 		private static FileType Detect(ReadOnlySpan<byte> header, bool isWholeFile)
@@ -486,16 +521,7 @@ namespace FileStorage.Core.Helpers
 		/// </summary>
 		private static FileType DetectOle(Stream stream, long start, ReadOnlySpan<byte> header)
 		{
-			if (header.Length < 0x34)
-				return Doc;
-
-			var sectorShift = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(0x1E, 2));
-			var directorySector = BinaryPrimitives.ReadInt32LittleEndian(header.Slice(0x30, 4));
-			if (sectorShift is not (9 or 12) || directorySector < 0)
-				return Doc;
-
-			var sectorSize = 1 << sectorShift;
-			var offset = (long)(directorySector + 1) * sectorSize;
+			if (!OleRange(header, out var offset, out var sectorSize)) return Doc;
 			byte[] rented = null;
 			try
 			{
@@ -522,6 +548,18 @@ namespace FileStorage.Core.Helpers
 				if (rented != null)
 					ArrayPool<byte>.Shared.Return(rented);
 			}
+		}
+
+		private static bool OleRange(ReadOnlySpan<byte> header, out long offset, out int size)
+		{
+			offset = size = 0;
+			if (header.Length < 0x34) return false;
+			var shift = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(0x1E, 2));
+			var sector = BinaryPrimitives.ReadInt32LittleEndian(header.Slice(0x30, 4));
+			if (shift is not (9 or 12) || sector < 0) return false;
+			size = 1 << shift;
+			offset = (sector + 1L) * size;
+			return true;
 		}
 
 		private static FileType DetectOleDirectory(ReadOnlySpan<byte> directory)

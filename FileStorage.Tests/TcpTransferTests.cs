@@ -118,7 +118,7 @@ public partial class ResourceTests
         var type = reader.GetType();
         var receive = type.GetMethod("ReceiveBuffer", Private).CreateDelegate<Func<Memory<byte>>>(reader);
         var parse = type.GetMethod("ParseReceived", Private)
-            .CreateDelegate<Func<int, List<(string Json, byte[] Content)>>>(reader);
+            .CreateDelegate<Func<int, List<(string Json, byte[] Content, int Count)>>>(reader);
         var release = type.GetMethod("ReleaseBuffer", Private).CreateDelegate<Action>(reader);
         var poolMarker = type.GetField("_smallBuffer", Private);
         type.GetProperty("PoolWrites", Private).SetValue(reader, true);
@@ -138,7 +138,7 @@ public partial class ResourceTests
             byte[] next = Encoding.UTF8.GetBytes("{\"RequestId\":\"next\"}").AddHeader();
             var bytes = frame.Concat(next).ToArray();
             int position = 0;
-            var results = new List<(string Json, byte[] Content)>();
+            var results = new List<(string Json, byte[] Content, int Count)>();
             while (position < bytes.Length)
             {
                 var target = receive();
@@ -149,8 +149,8 @@ public partial class ResourceTests
                 results.AddRange(parse(count));
             }
             Assert.Equal(2, results.Count);
-            Assert.True(payload.SequenceEqual(results[0].Content));
-            if (payload.Length is 65536 or 262144) Assert.Same(results[0].Content, payloadField.GetValue(reader));
+            Assert.True(payload.AsSpan().SequenceEqual(results[0].Content.AsSpan(0, results[0].Count)));
+            if (payload.Length is 65535 or 65536 or 262144) Assert.Same(results[0].Content, payloadField.GetValue(reader));
             else Assert.Null(payloadField.GetValue(reader));
             returnPayload();
             returnPayload();

@@ -1,4 +1,5 @@
 using FileStorage.Core.Entities;
+using FileStorage.Core.Contracts;
 using FileStorage.Core.Helpers;
 using FileStorage.Core.Interfaces;
 using System;
@@ -11,6 +12,26 @@ namespace FileStorage.Core
 {
 	public sealed partial class FileStorage
 	{
+		internal ValueTask<Stream> OpenTcpReadAsync(string id, CancellationToken token) =>
+			AsyncDisk.OpenTcpReadAsync(GetFullFileName(id), _fileStorageVirtual, token);
+
+		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
+		{
+			var path = GetFullFileName(request.Id);
+			var temp = GetTempFileName(path, request.SessionId);
+			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, async header =>
+			{
+				try
+				{
+					var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
+						token, header: header).ConfigureAwait(false);
+					token.ThrowIfCancellationRequested();
+					MoveFile(path, temp, new FileInfo(path), prepared: prepared);
+				}
+				finally { FileArchive.TryDelete(temp + FileArchive.Extension + ".tmp"); }
+			}, token);
+		}
+
 		/// <summary>Сохраняет поток с текущей позиции. Поток остаётся у вызывающей стороны.</summary>
 		public Task SaveAsync(Stream input, string id, CancellationToken cancellationToken = default) =>
 			SaveStreamAsync(input, id, cancellationToken);
@@ -87,6 +108,27 @@ namespace FileStorage.Core
 
 	public sealed partial class FolderStorage
 	{
+		internal ValueTask<Stream> OpenTcpReadAsync(FolderStorageInfo info, CancellationToken token) =>
+			AsyncDisk.OpenTcpReadAsync(GetFullFileName(info), _fileStorageVirtual, token);
+
+		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
+		{
+			var info = new FolderStorageInfo { FileId = request.Id, FolderId = request.FolderId };
+			var path = GetFullFileName(info);
+			var temp = GetTempFileName(path, request.SessionId);
+			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, async header =>
+			{
+				try
+				{
+					var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
+						token, header: header).ConfigureAwait(false);
+					token.ThrowIfCancellationRequested();
+					MoveFile(path, temp, new FileInfo(path), info, prepared: prepared);
+				}
+				finally { FileArchive.TryDelete(temp + FileArchive.Extension + ".tmp"); }
+			}, token);
+		}
+
 		/// <summary>Сохраняет поток с текущей позиции. Поток остаётся у вызывающей стороны.</summary>
 		public Task SaveAsync(Stream input, FolderStorageInfo info, CancellationToken cancellationToken = default) =>
 			SaveStreamAsync(input, info, cancellationToken);

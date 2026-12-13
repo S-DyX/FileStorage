@@ -6,9 +6,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Core.Helpers
 {
+	// Между командами сохраняем только первые 8 байт и результат определения формата.
+	internal readonly record struct UploadHeader(ulong? Prefix, string Extension, bool Compared = false);
+
 	// Блоки одного соединения обрабатываются последовательно. Блокировки по пути
 	// синхронизируют разные соединения, обычный SaveToFile и очистку TTL.
 	internal sealed class TcpUploads
@@ -30,10 +34,10 @@ namespace FileStorage.Core.Helpers
 		}
 		private static readonly StringComparer Paths = OperatingSystem.IsWindows()
 			? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-		private static readonly object[] Locks = Enumerable.Range(0, 256).Select(_ => new object()).ToArray();
+		private static readonly SemaphoreSlim[] Locks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 		private static readonly ConcurrentDictionary<string, TcpUploads> Owners = new(Paths);
 		private readonly Dictionary<string, Part> _pending = new(Paths);
-		private record struct Part(long Length, DateTime WriteTime, long Updated, bool Created)
+		private record struct Part(long Length, DateTime WriteTime, long Updated, bool Created, UploadHeader Header)
 		{
 			internal bool Matches(string path)
 			{
@@ -42,7 +46,7 @@ namespace FileStorage.Core.Helpers
 			}
 		}
 
-		private static object Sync(string path) => Locks[Paths.GetHashCode(path) & 255];
+		private static SemaphoreSlim Sync(string path) => Locks[Paths.GetHashCode(path) & 255];
 
 		internal long? OldestUpdate
 		{
@@ -57,11 +61,24 @@ namespace FileStorage.Core.Helpers
 			}
 		}
 
-		internal static void Append(string temporary, SaveFileRequest request, IFileStorageVirtual files, Action commit)
+		// Синхронный SaveToFile выполняется целиком на вызывающем потоке.
+		internal static void Append(string temporary, SaveFileRequest request, IFileStorageVirtual files, Action commit) =>
+			AppendCore(null, temporary, request, files, commit, null, default).GetAwaiter().GetResult();
+
+		internal static ValueTask AppendAsync(string target, string temporary, SaveFileRequest request, IFileStorageVirtual files,
+			Func<UploadHeader, ValueTask> commit, CancellationToken token) =>
+			AppendCore(target, temporary, request, files, null, commit, token);
+
+		private static async ValueTask AppendCore(string target, string temporary, SaveFileRequest request, IFileStorageVirtual files,
+			Action commit, Func<UploadHeader, ValueTask> commitAsync, CancellationToken token)
 		{
 			var path = Path.GetFullPath(temporary);
 			var session = request.Uploads;
-			lock (Sync(path))
+			var gate = Sync(path);
+			bool asyncIO = commitAsync != null;
+			if (asyncIO) await gate.WaitAsync(token).ConfigureAwait(false);
+			else gate.Wait();
+			try
 			{
 				bool pending = Owners.TryGetValue(path, out var owner);
 				if (pending && owner != session)
@@ -84,13 +101,27 @@ namespace FileStorage.Core.Helpers
 				bool opened = false;
 				try
 				{
-					var bytes = request.Bytes ?? Array.Empty<byte>();
+					var data = request.Bytes ?? Array.Empty<byte>();
+					ReadOnlyMemory<byte> bytes = data.AsMemory(0, request.BufferCount ?? data.Length);
+					var header = part.Header;
+					if (create && asyncIO)
+					{
+						if (request.Close && await AsyncDisk.SameBytesAsync(target, bytes, token).ConfigureAwait(false))
+						{
+							files.Add(target);
+							return;
+						}
+						// Остальные блоки используют каталог уже открытой загрузки.
+						files.AddDirectory(Path.GetDirectoryName(path), true);
+						header = new UploadHeader(bytes.Length >= 8 ? BitConverter.ToUInt64(bytes.Span) : null,
+							FileSignatureDetector.PrefixExtension(bytes.Span, request.Close), request.Close);
+					}
 					if (create && !request.Close && bytes.Length >= 64 * 1024 &&
 						session._writer == null && WriterSlots.Wait(0))
 					{
 						try
 						{
-							session._writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1);
+							session._writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1, asyncIO ? FileOptions.Asynchronous : FileOptions.None);
 							reuse = true;
 						}
 						catch
@@ -104,26 +135,35 @@ namespace FileStorage.Core.Helpers
 					if (reuse)
 					{
 						opened = true;
-						session._writer.Write(bytes, 0, bytes.Length);
+						if (asyncIO) await session._writer.WriteAsync(bytes, token).ConfigureAwait(false);
+						else session._writer.Write(bytes.Span);
 						length = session._writer.Position;
 						if (request.Close)
 							session.CloseWriter();
+					}
+					else if (asyncIO)
+					{
+						await using var output = await OpenAsync(path, create, token).ConfigureAwait(false);
+						opened = true;
+						await output.WriteAsync(bytes, token).ConfigureAwait(false);
+						length = output.Position;
 					}
 					else
 					{
 						using var output = create ? File.Open(path, FileMode.CreateNew, FileAccess.Write) : StreamHelper.OpenAppend(path);
 						opened = true;
-						output.Write(bytes, 0, bytes.Length);
+						output.Write(bytes.Span);
 						length = output.Position;
 					}
 					if (request.Close)
 					{
-						commit();
+						if (asyncIO) await commitAsync(header).ConfigureAwait(false);
+						else commit();
 						session?.Forget(path);
 					}
 					else if (session != null)
 					{
-						session._pending[path] = new Part(length, reuse && OperatingSystem.IsWindows() ? default : File.GetLastWriteTimeUtc(path), Environment.TickCount64, create || part.Created);
+						session._pending[path] = new Part(length, reuse && OperatingSystem.IsWindows() ? default : File.GetLastWriteTimeUtc(path), Environment.TickCount64, create || part.Created, header);
 						Owners[path] = session;
 					}
 				}
@@ -139,6 +179,24 @@ namespace FileStorage.Core.Helpers
 					throw;
 				}
 			}
+			finally { gate.Release(); }
+		}
+
+		private static async ValueTask<FileStream> OpenAsync(string path, bool create, CancellationToken token)
+		{
+			for (int attempt = 0; ; attempt++)
+			{
+				token.ThrowIfCancellationRequested();
+				try
+				{
+					return new FileStream(path, create ? FileMode.CreateNew : FileMode.Append, FileAccess.Write,
+						FileShare.None, 1, FileOptions.Asynchronous);
+				}
+				catch (IOException ex) when (!create && ex.HResult == unchecked((int)0x80070020) && attempt < 4)
+				{
+					await Task.Delay(2 << attempt, token).ConfigureAwait(false);
+				}
+			}
 		}
 
 		private void Forget(string path)
@@ -147,11 +205,13 @@ namespace FileStorage.Core.Helpers
 				Owners.TryRemove(path, out _);
 		}
 
-		internal void Abort(ILocalLogger logger)
+		internal async ValueTask AbortAsync(ILocalLogger logger)
 		{
 			foreach (var pair in _pending)
 			{
-				lock (Sync(pair.Key))
+				var gate = Sync(pair.Key);
+				await gate.WaitAsync().ConfigureAwait(false);
+				try
 				{
 					try
 					{
@@ -168,6 +228,7 @@ namespace FileStorage.Core.Helpers
 					}
 					finally { Owners.TryRemove(pair.Key, out _); }
 				}
+				finally { gate.Release(); }
 			}
 			_pending.Clear();
 			CloseWriter();
@@ -176,7 +237,9 @@ namespace FileStorage.Core.Helpers
 		internal static void DeleteTemp(string temporary, IFileStorageVirtual files)
 		{
 			var path = Path.GetFullPath(temporary);
-			lock (Sync(path))
+			var gate = Sync(path);
+			gate.Wait();
+			try
 			{
 				// Сохраняем запись о части до следующего блока, чтобы он
 				// не мог завершить отменённую загрузку без её начала.
@@ -184,12 +247,15 @@ namespace FileStorage.Core.Helpers
 					owner.CloseWriter();
 				files.Delete(temporary);
 			}
+			finally { gate.Release(); }
 		}
 
 		internal static void DeleteExpired(string temporary, DateTime cutoff, IFileStorageVirtual files)
 		{
 			var path = Path.GetFullPath(temporary);
-			lock (Sync(path))
+			var gate = Sync(path);
+			gate.Wait();
+			try
 			{
 				if (Owners.ContainsKey(path))
 					return;
@@ -197,6 +263,7 @@ namespace FileStorage.Core.Helpers
 				if (info.Exists && info.LastWriteTimeUtc < cutoff && info.CreationTimeUtc < cutoff)
 					files.Delete(temporary);
 			}
+			finally { gate.Release(); }
 		}
 	}
 }

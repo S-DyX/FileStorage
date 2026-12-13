@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <TestBin>$(MSBuildThisFileDirectory)../../FileStorage.Tests/bin</TestBin>
+  </PropertyGroup>
+  <Target Name="VerifyApi">
+    <Microsoft.DotNet.ApiCompat.Task.ValidateAssembliesTask
+      LeftAssemblies="$(TestBin)/FS9-baseline/FileStorage.Contracts.Impl.dll"
+      RightAssemblies="$(TestBin)/Release/net6.0/FileStorage.Contracts.Impl.dll"
+      RoslynAssembliesPath="$(RoslynAssembliesPath)" EnableStrictMode="true" NoWarn="CP0003" />
+  </Target>
+</Project>

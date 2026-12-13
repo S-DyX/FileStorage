@@ -6,6 +6,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Contracts.Impl.Connections
 {
@@ -24,11 +26,10 @@ namespace FileStorage.Contracts.Impl.Connections
 		private const long LargeContentSize = 1024 * 1024;
 
 		// Внешняя служба или фабрика вправе сохранить ссылку на массив после SaveById.
-		internal bool CanPoolWrites =>
-			(_fileStorageService == null || (_fileStorageService.GetType() == typeof(FileStorageService) &&
-				((FileStorageService)_fileStorageService).UsesBuiltInStorage)) &&
-			(_folderStorageService == null || (_folderStorageService.GetType() == typeof(FolderStorageService) &&
-				((FolderStorageService)_folderStorageService).UsesBuiltInStorage));
+		private readonly FileStorageService _tcpFiles;
+		private readonly FolderStorageService _tcpFolders;
+		internal bool CanPoolWrites => (_fileStorageService == null || _tcpFiles != null) &&
+			(_folderStorageService == null || _tcpFolders != null);
 
 		private readonly ITcpClientRegistry _tcpClientRegistry;
 		private readonly ILocalLogger _localLogger;
@@ -54,6 +55,10 @@ namespace FileStorage.Contracts.Impl.Connections
 			_localLogger = localLogger;
 			_fileStorageFactory = fileStorageFactory;
 			_fileStorageService = fileStorageService;
+			if (fileStorageService?.GetType() == typeof(FileStorageService) && fileStorageService is FileStorageService { UsesBuiltInStorage: true } files)
+				_tcpFiles = files;
+			if (_folderStorageService?.GetType() == typeof(FolderStorageService) && _folderStorageService is FolderStorageService { UsesBuiltInStorage: true } folders)
+				_tcpFolders = folders;
 			_encoding = Encoding.UTF8;
 
 		}
@@ -117,7 +122,7 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 
 		// Сетевой цикл отправляет ответ до чтения следующей команды.
-		internal TcpCommonMessage ParseCommand((string Json, byte[] Content) command, out TcpCommonMessage error)
+		internal TcpCommonMessage ParseCommand((string Json, byte[] Content, int Count) command, out TcpCommonMessage error)
 		{
 			try
 			{
@@ -134,24 +139,53 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 		}
 
-		internal TcpCommonMessage ProcessCommand(TcpCommonMessage message, IWebSocketContainer from, out Stream content, out int count)
+		internal async ValueTask<(TcpCommonMessage Reply, Stream Input, int Count)> ProcessCommandAsync(
+			TcpCommonMessage message, int? payloadLength, TcpClientContainer from, CancellationToken token)
 		{
-			content = null;
-			count = 0;
+			Stream content = null;
+			int count = 0;
 			try
 			{
+				var write = message.WriteCommand;
+				if (message.Type == TcpMessageType.Write && write != null && !string.IsNullOrEmpty(write.FileId) &&
+					(string.IsNullOrEmpty(write.FolderId) ? _tcpFiles != null : _tcpFolders != null))
+				{
+					LogLargeContent(from, message, "Write", payloadLength ?? write.Content?.LongLength ?? 0);
+					var request = new SaveFileRequest
+					{
+						Id = write.FileId, FolderId = write.FolderId, SessionId = write.SessionId,
+						Bytes = write.Content, BufferCount = payloadLength, Close = write.IsClose, Uploads = from.Uploads
+					};
+					if (string.IsNullOrEmpty(write.FolderId))
+						await _tcpFiles.TcpStorage(write.StorageName).SaveTcpBlockAsync(request, token).ConfigureAwait(false);
+					else
+						await _tcpFolders.TcpStorage(write.StorageName).SaveTcpBlockAsync(request, token).ConfigureAwait(false);
+					write.Content = null;
+					return (new TcpCommonMessage { RequestId = message.RequestId, Type = message.Type,
+						ReadCommand = message.ReadCommand, WriteCommand = write }, null, 0);
+				}
+
+				// Стороннему обработчику и старому пути нужен массив точной длины.
+				if (write?.Content != null && payloadLength is int size && size != write.Content.Length)
+					write.Content = write.Content.AsSpan(0, size).ToArray();
 				var read = message.ReadCommand;
 				if (message.Type != TcpMessageType.Read || read == null ||
 					(string.IsNullOrEmpty(read.FolderId) && string.IsNullOrEmpty(read.FileId)))
-					return ProcessSingleCommand(from, message);
+					return (ProcessSingleCommand(from, message), null, 0);
 
 				bool partial = read.Length > 0;
 				if (!partial && WholeReadError(from, message) is { } error)
-					return error;
+					return (error, null, 0);
 
-				content = string.IsNullOrEmpty(read.FolderId)
-					? _fileStorageService.GetStream(read.FileId, read.StorageName)
-					: _folderStorageService.GetStream(GetFolderStorageInfo(read));
+				if (string.IsNullOrEmpty(read.FolderId))
+					content = _tcpFiles == null ? _fileStorageService.GetStream(read.FileId, read.StorageName)
+						: await _tcpFiles.TcpStorage(read.StorageName).OpenTcpReadAsync(read.FileId, token).ConfigureAwait(false);
+				else
+				{
+					var info = GetFolderStorageInfo(read);
+					content = _tcpFolders == null ? _folderStorageService.GetStream(info)
+						: await _tcpFolders.TcpStorage(read.StorageName).OpenTcpReadAsync(info, token).ConfigureAwait(false);
+				}
 				read.IsPartial = partial;
 				read.Content = null;
 				if (content != null)
@@ -171,18 +205,17 @@ namespace FileStorage.Contracts.Impl.Connections
 					read.Content = Array.Empty<byte>();
 					LogLargeContent(from, message, "Read", count);
 				}
-				return new TcpCommonMessage
+				return (new TcpCommonMessage
 				{
 					RequestId = message.RequestId, Type = message.Type, ReadCommand = read,
 					WriteCommand = message.WriteCommand
-				};
+				}, content, count);
 			}
 			catch (Exception ex)
 			{
-				content?.Dispose();
-				content = null;
-				count = 0;
-				return CommandError(message, ex);
+				if (content != null) await content.DisposeAsync().ConfigureAwait(false);
+				token.ThrowIfCancellationRequested();
+				return (CommandError(message, ex), null, 0);
 			}
 		}
 
@@ -469,8 +502,8 @@ namespace FileStorage.Contracts.Impl.Connections
 		private TcpCommonMessage MapData(string data)
 		{
 			//_localLogger?.Info(data); 
-			var message = JsonConvert.DeserializeObject<TcpCommonMessage>(data);
-			_localLogger.Info($"Start: {message.RequestId}");
+			var message = TcpJson.Deserialize<TcpCommonMessage>(data);
+			if (_localLogger.IsInfoEnabled) _localLogger.Info($"Start: {message.RequestId}");
 
 
 			return message;

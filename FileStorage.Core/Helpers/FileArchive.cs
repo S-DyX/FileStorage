@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Compression;
 using System.Threading;
+using System.Threading.Tasks;
 using FileStorage.Core.Interfaces;
 using FileStorage.Core.Interfaces.Settings;
 
@@ -130,6 +131,38 @@ namespace FileStorage.Core.Helpers
 			}
 		}
 
+		internal static async ValueTask<Stream> OpenTcpReadAsync(string path, CancellationToken token)
+		{
+			var info = new FileInfo(path);
+			info.Refresh();
+			var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+				65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+			ZipArchive zip = null;
+			bool transferred = false;
+			try
+			{
+				zip = new ZipArchive(file, ZipArchiveMode.Read);
+				if (zip.Entries.Count != 1) return null;
+				var entry = zip.Entries[0];
+				if (entry.Length > MemoryThreshold)
+				{
+					var cached = await DecompressedFileCache.OpenAsync(info, entry, token).ConfigureAwait(false);
+					if (cached != null) return cached;
+				}
+				var stream = new ArchiveEntryStream(zip);
+				transferred = true;
+				return stream;
+			}
+			finally
+			{
+				if (!transferred)
+				{
+					if (zip == null) await file.DisposeAsync().ConfigureAwait(false);
+					else zip.Dispose();
+				}
+			}
+		}
+
 		/// <summary>
 		/// Unpacks the archive into <paramref name="target"/> (overwrites it).
 		/// </summary>
@@ -219,12 +252,20 @@ namespace FileStorage.Core.Helpers
 		/// <summary>
 		/// Read only stream over the unpacked copy of the archive entry.
 		/// </summary>
-		public static Stream Open(FileInfo archive, ZipArchiveEntry entry)
+		public static Stream Open(FileInfo archive, ZipArchiveEntry entry) =>
+			OpenCore(archive, entry, false, default).GetAwaiter().GetResult();
+
+		internal static ValueTask<Stream> OpenAsync(FileInfo archive, ZipArchiveEntry entry, CancellationToken token) =>
+			OpenCore(archive, entry, true, token);
+
+		private static async ValueTask<Stream> OpenCore(FileInfo archive, ZipArchiveEntry entry, bool asyncIO, CancellationToken token)
 		{
 			while (true)
 			{
 				var item = Items.GetOrAdd(archive.FullName, _ => new CacheItem());
-				lock (item)
+				if (asyncIO) await item.Gate.WaitAsync(token).ConfigureAwait(false);
+				else item.Gate.Wait();
+				try
 				{
 					// the item was removed by the cleanup while we were waiting for the lock
 					if (item.IsRemoved)
@@ -246,7 +287,7 @@ namespace FileStorage.Core.Helpers
 						try
 						{
 							using (var input = entry.Open())
-							using (var output = new FileStream(fileName, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920))
+							using (var output = new FileStream(fileName, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, asyncIO))
 							{
 								var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(65536);
 								try
@@ -254,12 +295,16 @@ namespace FileStorage.Core.Helpers
 									long left = entry.Length;
 									while (left > 0)
 									{
-										int n = input.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
+										int take = (int)Math.Min(buffer.Length, left);
+										int n = asyncIO ? await input.ReadAsync(buffer.AsMemory(0, take), token).ConfigureAwait(false)
+											: input.Read(buffer, 0, take);
 										if (n == 0) throw new EndOfStreamException();
-										output.Write(buffer, 0, n);
+										if (asyncIO) await output.WriteAsync(buffer.AsMemory(0, n), token).ConfigureAwait(false);
+										else output.Write(buffer, 0, n);
 										left -= n;
 									}
-									if (input.ReadByte() != -1) throw new InvalidDataException();
+									if (asyncIO ? await input.ReadAsync(buffer.AsMemory(0, 1), token).ConfigureAwait(false) != 0 : input.ReadByte() != -1)
+										throw new InvalidDataException();
 								}
 								finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
 							}
@@ -276,8 +321,9 @@ namespace FileStorage.Core.Helpers
 
 					item.LastAccess = DateTime.UtcNow;
 					// FileShare.Delete: the copy may be removed while it is read
-					return new FileStream(item.FileName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920);
+					return new FileStream(item.FileName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, asyncIO ? 1 : 81920, asyncIO);
 				}
+				finally { item.Gate.Release(); }
 			}
 		}
 
@@ -287,7 +333,8 @@ namespace FileStorage.Core.Helpers
 			foreach (var pair in Items)
 			{
 				var item = pair.Value;
-				lock (item)
+				if (!item.Gate.Wait(0)) continue;
+				try
 				{
 					if (item.LastAccess > expired)
 						continue;
@@ -295,6 +342,7 @@ namespace FileStorage.Core.Helpers
 					Release(item);
 					Items.TryRemove(pair.Key, out _);
 				}
+				finally { item.Gate.Release(); }
 			}
 		}
 
@@ -320,6 +368,7 @@ namespace FileStorage.Core.Helpers
 
 		private sealed class CacheItem
 		{
+			internal readonly SemaphoreSlim Gate = new(1, 1);
 			public long Size { get; set; }
 			public string FileName { get; set; }
 

@@ -21,11 +21,20 @@ namespace FileStorage.Core.Helpers
 		private static FileStream Create(string path) => new(path, FileMode.CreateNew, FileAccess.Write,
 			FileShare.None, 4096, Options);
 
+		internal static ValueTask<Stream> OpenTcpReadAsync(string path, IFileStorageVirtual files, CancellationToken token)
+		{
+			token.ThrowIfCancellationRequested();
+			if (files.Exists(path)) return new ValueTask<Stream>(Open(path));
+			var archive = FileArchive.GetArchiveName(path);
+			return files.Exists(archive) ? FileArchive.OpenTcpReadAsync(archive, token) : default;
+		}
+
 		private static Stream OpenStored(string path, IFileStorageVirtual files)
 		{
 			if (files.Exists(path)) return Open(path);
 			var archive = FileArchive.GetArchiveName(path);
-			if (!files.Exists(archive)) throw new FileNotFoundException("Stored file not found", path);
+			if (!files.Exists(archive))
+				throw new FileNotFoundException("Stored file not found", path);
 			return ArchiveEntryStream.Open(archive) ?? throw new InvalidDataException(archive);
 		}
 
@@ -45,7 +54,7 @@ namespace FileStorage.Core.Helpers
 			return await FillAsync(input, buffer, token).ConfigureAwait(false);
 		}
 
-		private static async ValueTask<int> FillAsync(Stream input, Memory<byte> buffer, CancellationToken token)
+		internal static async ValueTask<int> FillAsync(Stream input, Memory<byte> buffer, CancellationToken token)
 		{
 			int total = 0;
 			while (total < buffer.Length)
@@ -57,36 +66,97 @@ namespace FileStorage.Core.Helpers
 			return total;
 		}
 
-		private static async Task<bool> EqualAsync(string path, string temp, CancellationToken token)
+		// Только для нового одноблочного сеанса. Старые .tmp всегда дописываются.
+		internal static async ValueTask<bool> SameBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token)
 		{
-			await using var first = Open(path);
-			await using var second = Open(temp);
-			var buffer = ArrayPool<byte>.Shared.Rent(Block * 2);
+			var target = new FileInfo(path);
+			if (!target.Exists || target.Length != bytes.Length) return false;
+			await using var input = Open(path);
+			var buffer = ArrayPool<byte>.Shared.Rent(Math.Min(bytes.Length, 256 * 1024));
 			try
 			{
-				while (true)
+				int position = 0;
+				while (position < bytes.Length)
 				{
-					int n = await FillAsync(first, buffer.AsMemory(0, Block), token).ConfigureAwait(false);
-					if (n != await FillAsync(second, buffer.AsMemory(Block, Block), token).ConfigureAwait(false) ||
-						!buffer.AsSpan(0, n).SequenceEqual(buffer.AsSpan(Block, n))) return false;
-					if (n == 0) return true;
+					int n = await input.ReadAsync(buffer.AsMemory(0, Math.Min(bytes.Length - position, buffer.Length)), token).ConfigureAwait(false);
+					if (n == 0 || !bytes.Span.Slice(position, n).SequenceEqual(buffer.AsSpan(0, n))) return false;
+					position += n;
 				}
+				return input.Length == bytes.Length;
+			}
+			finally { ArrayPool<byte>.Shared.Return(buffer); }
+		}
+
+		// Пробы дают только ранний отказ. Даже при совпадении всех проб
+		// равенство подтверждаем полным побайтовым сравнением.
+		private static async ValueTask<bool> MatchesAtAsync(FileStream first, FileStream second,
+			long offset, byte[] buffer, CancellationToken token)
+		{
+			const int size = 4096;
+			first.Position = second.Position = offset;
+			return await FillAsync(first, buffer.AsMemory(0, size), token).ConfigureAwait(false) == size &&
+				await FillAsync(second, buffer.AsMemory(size, size), token).ConfigureAwait(false) == size &&
+				buffer.AsSpan(0, size).SequenceEqual(buffer.AsSpan(size, size));
+		}
+
+		private static async ValueTask<bool> EqualAsync(string path, string temp, UploadHeader header, CancellationToken token)
+		{
+			await using var first = Open(path);
+			long length = first.Length;
+			bool probe = length >= 1024 * 1024;
+			int chunk = (int)Math.Clamp(length, 4096, 256 * 1024);
+			var buffer = ArrayPool<byte>.Shared.Rent(probe ? 8192 : chunk * 2);
+			try
+			{
+				int n = 0;
+				if (header.Prefix is ulong prefix)
+				{
+					n = await FillAsync(first, buffer.AsMemory(0, 4096), token).ConfigureAwait(false);
+					if (n < 8 || BitConverter.ToUInt64(buffer, 0) != prefix) return false;
+				}
+				await using var second = Open(temp);
+				if (probe)
+				{
+					if (!await MatchesAtAsync(first, second, length - 4096, buffer, token).ConfigureAwait(false) ||
+						!await MatchesAtAsync(first, second, length / 2, buffer, token).ConfigureAwait(false))
+						return false;
+					first.Position = second.Position = 0;
+					var large = ArrayPool<byte>.Shared.Rent(chunk * 2);
+					ArrayPool<byte>.Shared.Return(buffer);
+					buffer = large;
+					n = 0;
+				}
+				if (n == 0) n = await FillAsync(first, buffer.AsMemory(0, chunk), token).ConfigureAwait(false);
+				while (n > 0)
+				{
+					if (n != await FillAsync(second, buffer.AsMemory(chunk, n), token).ConfigureAwait(false) ||
+						!buffer.AsSpan(0, n).SequenceEqual(buffer.AsSpan(chunk, n))) return false;
+					n = await FillAsync(first, buffer.AsMemory(0, chunk), token).ConfigureAwait(false);
+				}
+				return second.Position == second.Length;
 			}
 			finally { ArrayPool<byte>.Shared.Return(buffer); }
 		}
 
 		internal static async Task<(bool Same, bool Compressed)> PrepareAsync(string path, string temp,
-			FileCompressionSettings settings, ILocalLogger logger, CancellationToken token, bool contentAddressed = false)
+			FileCompressionSettings settings, ILocalLogger logger, CancellationToken token, bool contentAddressed = false, UploadHeader header = default)
 		{
 			var length = new FileInfo(temp).Length;
 			var target = new FileInfo(path);
-			if (target.Exists && target.Length == length && (contentAddressed || await EqualAsync(path, temp, token).ConfigureAwait(false)))
+			if (!header.Compared && target.Exists && target.Length == length && (contentAddressed || await EqualAsync(path, temp, header, token).ConfigureAwait(false)))
 				return (true, false);
 			if (settings == null || !settings.Enabled || length < settings.MinSize || length > settings.MaxSize)
 				return (false, false);
 			try
 			{
-				if (!FileArchive.IsCompressible(temp, settings)) return (false, false);
+				var extension = header.Extension;
+				if (extension == null)
+				{
+					await using var probe = Open(temp);
+					extension = await FileSignatureDetector.ReadExtensionAsync(probe, token).ConfigureAwait(false);
+				}
+				if (extension.Length == 0 ? !settings.CompressUnknown : settings.Extensions?.Contains(extension) != true)
+					return (false, false);
 				var archive = temp + FileArchive.Extension + ".tmp";
 				await using (var output = Create(archive))
 				using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))

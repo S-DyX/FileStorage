@@ -12,6 +12,7 @@ namespace FileStorage.Contracts.Impl
     public class FileStorageService : IFileStorageService
     {
 
+        internal Core.FileStorage TcpStorage(string name) => (Core.FileStorage)GetStorage(name);
         internal bool UsesBuiltInStorage => _fileStorageFactory is FileStorageFactory;
         private readonly IFileStorageFactory<string> _fileStorageFactory;
         private readonly ICache<byte[]> _cache;
