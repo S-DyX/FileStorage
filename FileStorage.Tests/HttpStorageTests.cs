@@ -122,6 +122,7 @@ public class HttpStorageTests
         {
             Reply = request =>
             {
+                if (request.RequestUri.AbsolutePath.EndsWith("/upload-block")) return new(HttpStatusCode.NotFound);
                 Assert.Equal("application/json", request.Content.Headers.ContentType.MediaType);
                 using var json = JsonDocument.Parse(request.Content.ReadAsStream());
                 var root = json.RootElement;
@@ -133,7 +134,7 @@ public class HttpStorageTests
             }
         };
         new FileStorageRestService(Settings, handler).SaveBytes("id", null, input, "сессия+");
-        Assert.Equal(4, handler.Count);
+        Assert.Equal(5, handler.Count);
         Assert.True(input.CanRead);
         Assert.Equal(bytes, output.ToArray());
     }

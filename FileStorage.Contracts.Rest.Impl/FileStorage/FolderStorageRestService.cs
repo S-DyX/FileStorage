@@ -153,12 +153,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 		public void Write(string externalFolderId, string externalFileId, string storageName, Stream stream, string sessionId)
 		{
-			// stream.Length есть только у потоков с перемоткой; пустой поток, как и раньше, не сохраняется
-			if (stream.CanSeek && stream.Length - stream.Position == 0)
-				return;
-			// Блоки по 64 КБ, у последнего — признак закрытия.
-			stream.WriteChunksCore(64 * 1024, (chunk, close) => Write(externalFolderId, externalFileId, storageName, chunk, close, sessionId), reuse: true);
+			RunSyncUtil.RunSync(() => WriteAsync(externalFolderId, externalFileId, storageName, stream, sessionId));
 		}
+
+		/// <summary>Uploads the remaining stream. Reuse the session ID and same input from the start to resume.</summary>
+		public Task WriteAsync(string externalFolderId, string externalFileId, string storageName, Stream stream,
+			string sessionId = null, CancellationToken cancellationToken = default) =>
+			HttpUpload.SaveAsync(ClientFactory, _apiV1, storageName, externalFileId.GetSha1Hash(), externalFolderId.GetSha1Hash(),
+				stream, sessionId, cancellationToken);
 
 		public void Read(string externalFolderId, string externalFileId, string storageName, Stream stream)
 		{

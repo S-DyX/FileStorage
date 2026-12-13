@@ -404,10 +404,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		/// <param name="sessionId"></param>
 		public void SaveBytes(string fileId, string storageName, Stream stream, string sessionId)
 		{
-			// Блоки по 64 КБ, у последнего — признак закрытия. Раньше при размере потока, кратном блоку,
-			// файл не закрывался, а каждый блок копировался через Take().ToArray().
-			stream.WriteChunksCore(64 * 1024, (chunk, close) => Write(fileId, chunk, storageName, close, sessionId), reuse: true);
+			RunSyncUtil.RunSync(() => SaveBytesAsync(fileId, storageName, stream, sessionId));
 		}
+
+		/// <summary>Uploads the remaining stream. Reuse the session ID and same input from the start to resume.</summary>
+		public Task SaveBytesAsync(string fileId, string storageName, Stream stream,
+			string sessionId = null, CancellationToken cancellationToken = default) =>
+			HttpUpload.SaveAsync(ClientFactory, _apiV1, storageName, fileId, null,
+				stream, sessionId, cancellationToken);
 		/// <summary>
 		/// Load data from FS to Stream
 		/// </summary>

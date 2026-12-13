@@ -45,6 +45,7 @@ namespace FileStorage.Api.Host
 		public void ConfigureServices(IServiceCollection services)
 		{
 			services.AddControllers();
+			services.AddSingleton<HttpUploadSessions>();
 			services.AddHostedService<TcpWorker>();
 		}
 

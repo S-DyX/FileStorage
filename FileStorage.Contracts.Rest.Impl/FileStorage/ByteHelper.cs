@@ -121,19 +121,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		/// </summary>
 		public static void WriteChunks(this Stream stream, int chunkSize, Action<byte[], bool> write)
 		{
-			WriteChunksCore(stream, chunkSize, write, false);
-		}
-
-		// REST serializes each block before returning. Public callbacks may retain their array.
-		internal static void WriteChunksCore(this Stream stream, int chunkSize, Action<byte[], bool> write, bool reuse)
-		{
 			var buffer = new byte[chunkSize];
 			var next = new byte[chunkSize];
 			var count = ReadFull(stream, buffer);
 			while (count > 0)
 			{
 				var nextCount = ReadFull(stream, next);
-				var chunk = reuse && count == chunkSize ? buffer : buffer.AsSpan(0, count).ToArray();
+				var chunk = new byte[count];
+				Buffer.BlockCopy(buffer, 0, chunk, 0, count);
 				write(chunk, nextCount == 0);
 
 				var tmp = buffer;

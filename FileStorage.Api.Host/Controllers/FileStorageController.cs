@@ -99,6 +99,23 @@ namespace FileStorage.Api.Host.Controllers
 		}
 
 		[HttpPost]
+		[Route("upload-block")]
+		[Consumes("application/octet-stream")]
+		[RequestSizeLimit(16 * 1024 * 1024)]
+		public Task<IActionResult> UploadBlock()
+		{
+			if (HttpContext.RequestServices.GetService(typeof(HttpUploadSessions)) is not HttpUploadSessions sessions ||
+				_fileStorageService.GetType() != typeof(Contracts.Impl.FileStorageService) ||
+				_fileStorageFactory is not FileStorageFactory)
+				return Task.FromResult<IActionResult>(NotFound());
+			var name = GetFsName();
+			if (string.IsNullOrEmpty(name)) name = "Default";
+			string id = Request.Query["id"];
+			return sessions.Receive(Request, name, null, id, (source, token) =>
+				((Core.FileStorage)_fileStorageFactory.Create(name)).SaveAsync(source, id, token));
+		}
+
+		[HttpPost]
 		[Route("savebytes")]
 		public IActionResult SaveBytes([FromBody] SaveBytesRequest data)
 		{

@@ -206,6 +206,7 @@ Folder storage methods take `folderId` and `fileId` instead of `id`.
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `upload` | multipart upload; the file name is the external id (file storage) |
+| `POST` | `upload-block` | binary block with SHA-256 and offset acknowledgement |
 | `POST` | `savebytes` | write a chunk: `{ id, folderId, bytes, sessionId, close }` |
 | `GET` | `stream?id=` | download, supports `Range` |
 | `GET` | `stream/external?id=` | download by external id |
@@ -263,6 +264,34 @@ await httpFolders.ReadAsync("document-42", "scan.pdf", "attachments", scanOutput
 HttpClient.Timeout covers the entire copy. Cancellation can leave partial data in the
 destination stream, which remains open. For manual reads use `OpenReadAsync` and dispose
 the returned stream after use.
+
+### Resumable HTTP uploads
+
+The SaveBytes and Write stream overloads send up to 16 MiB in one POST. Larger files
+and non-seekable streams use 8 MiB blocks. The byte[] overloads and Upload keep their
+existing behavior. Generate and persist a unique session ID for each new upload.
+
+```csharp
+var session = Guid.NewGuid().ToString("N");
+await httpFiles.SaveBytesAsync(internalId, "reports", input, session, token);
+await httpFolders.WriteAsync("document-42", "scan.pdf", "attachments", scanInput,
+    Guid.NewGuid().ToString("N"), token);
+```
+
+To resume, reopen the same immutable input at the original position and repeat the
+call with the same session ID and block sizes. The client resends block zero, verifies
+the SHA-256 chain of the acknowledged prefix and skips its remaining blocks. A
+non-seekable input needs temporary disk space for one block. Caller streams stay open.
+Empty streams are skipped.
+
+Route each session to the same server. It retains partial files for 30 minutes of
+inactivity and keeps a bounded cache of completion receipts. After restart or eviction,
+a new call starts from the beginning. An initial 404 or 405 selects the legacy
+savebytes route without automatic retry or resume.
+
+The built-in client allows 10 seconds for connection, 60 seconds without transfer
+progress and 120 seconds for acknowledgement. The overall timeout is disabled by
+default. Custom HttpClient and proxy limits also apply.
 
 TCP clients (`TcpFileStorageService`, `TcpFolderStorageService`) implement the same interfaces over the
 TCP command protocol. With [Service.Registry](https://www.nuget.org/packages/Service.Registry) the clients are

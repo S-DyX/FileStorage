@@ -31,6 +31,19 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				_ => new Lazy<HttpClient>(Create, LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 		}
 
+		internal static HttpClient UploadClient => UploadHolder.Client;
+
+		private static class UploadHolder
+		{
+			internal static readonly HttpClient Client = new(new SocketsHttpHandler
+			{
+				PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+				PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
+				ConnectTimeout = TimeSpan.FromSeconds(HttpUpload.ConnectSeconds),
+				AllowAutoRedirect = false
+			}) { Timeout = Timeout.InfiniteTimeSpan };
+		}
+
 		private static HttpClient Create()
 		{
 			var handler = new SocketsHttpHandler
