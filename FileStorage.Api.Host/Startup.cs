@@ -134,6 +134,8 @@ namespace FileStorage.Api.Host
 				app.UseDeveloperExceptionPage();
 			}
 
+			app.ApplicationServices.GetRequiredService<HttpUploadSessions>().Initialize(
+				app.ApplicationServices.GetRequiredService<IFileStorageSettings>().RootDirectory);
 			app.UseMiddleware(typeof(RequestLoggingMiddleware));
 			app.UseRouting();
 			app.UseCors(x => x.AllowAnyHeader().AllowAnyMethod().AllowAnyOrigin());

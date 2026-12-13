@@ -36,10 +36,12 @@ namespace FileStorage.Core
 	/// </summary>
 	public sealed class FileStorageFactory : IFileStorageFactory<string>, IDisposable
 	{
+		internal IFileStorageSettings Settings { get; }
 		private readonly NamedStorageCache<FileStorage> _cache;
 
 		public FileStorageFactory(IFileStorageSettings fileStorageSettings, IFileStorageVirtual fileStorageVirtual, ILocalLogger localLogger)
 		{
+			Settings = fileStorageSettings;
 			_cache = new NamedStorageCache<FileStorage>(
 				name => new FileStorage(name, fileStorageSettings, fileStorageVirtual, localLogger),
 				storage => storage.Log);

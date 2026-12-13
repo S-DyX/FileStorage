@@ -20,14 +20,14 @@ namespace FileStorage.Tests;
 
 public partial class ResourceTests
 {
-    private static async Task WithHttp(Func<RestClientResponseSettings, Task> test)
+    private static async Task WithHttp(Func<RestClientResponseSettings, Task> test, string existingRoot = null, IFileStorageVirtual storage = null)
     {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var root = existingRoot ?? Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         try
         {
             var settings = new FileStorageSettings(root);
             var logger = new Logger();
-            using var factory = new FileStorageFactory(settings, new FileStorageVirtual(), logger);
+            using var factory = new FileStorageFactory(settings, storage ?? new FileStorageVirtual(), logger);
             using var folders = new FolderStorageFactory(settings, new FileStorageVirtual(), logger);
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders();
@@ -47,7 +47,7 @@ public partial class ResourceTests
             await test(endpoint);
             await app.StopAsync();
         }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        finally { if (existingRoot == null && Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     private sealed class Interrupt : DelegatingHandler, IHttpClientFactory

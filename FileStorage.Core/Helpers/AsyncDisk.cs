@@ -145,7 +145,8 @@ namespace FileStorage.Core.Helpers
 		}
 
 		internal static async Task<(bool Same, bool Compressed)> PrepareAsync(string path, string temp,
-			FileCompressionSettings settings, ILocalLogger logger, CancellationToken token, bool contentAddressed = false, UploadHeader header = default)
+			FileCompressionSettings settings, ILocalLogger logger, CancellationToken token, bool contentAddressed = false, UploadHeader header = default,
+			Action<long> reserveArchive = null)
 		{
 			var length = new FileInfo(temp).Length;
 			var target = new FileInfo(path);
@@ -163,6 +164,8 @@ namespace FileStorage.Core.Helpers
 				}
 				if (extension.Length == 0 ? !settings.CompressUnknown : settings.Extensions?.Contains(extension) != true)
 					return (false, false);
+				// Allow for deflate expansion, ZIP headers and the entry name.
+				reserveArchive?.Invoke(checked(length + length / 16 + 65536));
 				var archive = temp + FileArchive.Extension + ".tmp";
 				await using (var output = Create(archive))
 				using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))

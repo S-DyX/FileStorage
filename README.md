@@ -284,10 +284,21 @@ the SHA-256 chain of the acknowledged prefix and skips its remaining blocks. A
 non-seekable input needs temporary disk space for one block. Caller streams stay open.
 Empty streams are skipped.
 
-Route each session to the same server. It retains partial files for 30 minutes of
-inactivity and keeps a bounded cache of completion receipts. After restart or eviction,
-a new call starts from the beginning. An initial 404 or 405 selects the legacy
-savebytes route without automatic retry or resume.
+Server 6.0.21 stores pending blocks and receipts in `RootDirectory/.fs-http-v1`.
+Keep this directory on the same filesystem as the target files. A single server
+process holds an exclusive writer lock for the root. Preserve the directory across
+restarts. On first use of a recovered upload, the server verifies its SHA-256 chain.
+The default retention period is 30 minutes from the last accepted block
+(`FILESTORAGE_HttpUploadSessionSeconds`). Expired sessions and evicted completion
+receipts cannot protect a later retry from starting a fresh upload.
+
+`FILESTORAGE_HttpUploadTempBytes` sets the server-wide temporary payload budget in
+bytes (default 137438953472, 128 GiB). It includes pending data, in-flight reservations
+and estimated ZIP workspace. HTTP 507 means the block cannot fit. Increase the quota
+or wait for space before resuming the same session. Small metadata files, filesystem
+overhead, client buffers and published files are outside this budget. Uncompressed
+publication moves the staged file directly. Compression can still create an archive.
+An initial 404 or 405 selects the legacy savebytes route without retry or resume.
 
 The built-in client allows 10 seconds for connection, 60 seconds without transfer
 progress and 120 seconds for acknowledgement. The overall timeout is disabled by

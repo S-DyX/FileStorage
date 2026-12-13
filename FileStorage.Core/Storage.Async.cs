@@ -15,6 +15,16 @@ namespace FileStorage.Core
 		internal ValueTask<Stream> OpenTcpReadAsync(string id, CancellationToken token) =>
 			AsyncDisk.OpenTcpReadAsync(GetFullFileName(id), _fileStorageVirtual, token);
 
+		// The HTTP session owns the staged file until MoveFile consumes it.
+		internal async Task PublishHttpAsync(string temp, string id, Action<long> reserveArchive, CancellationToken token)
+		{
+			var path = GetFullFileName(id, true);
+			var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
+				token, reserveArchive: reserveArchive).ConfigureAwait(false);
+			token.ThrowIfCancellationRequested();
+			MoveFile(path, temp, new FileInfo(path), prepared: prepared);
+		}
+
 		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
 		{
 			var path = GetFullFileName(request.Id);
@@ -110,6 +120,16 @@ namespace FileStorage.Core
 	{
 		internal ValueTask<Stream> OpenTcpReadAsync(FolderStorageInfo info, CancellationToken token) =>
 			AsyncDisk.OpenTcpReadAsync(GetFullFileName(info), _fileStorageVirtual, token);
+
+		// The HTTP session owns the staged file until MoveFile consumes it.
+		internal async Task PublishHttpAsync(string temp, FolderStorageInfo info, Action<long> reserveArchive, CancellationToken token)
+		{
+			var path = GetFullFileName(info, true);
+			var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
+				token, reserveArchive: reserveArchive).ConfigureAwait(false);
+			token.ThrowIfCancellationRequested();
+			MoveFile(path, temp, new FileInfo(path), info, prepared: prepared);
+		}
 
 		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
 		{

@@ -142,17 +142,17 @@ namespace FileStorage.Api.Host.Controllers
 		{
 			if (HttpContext.RequestServices.GetService(typeof(HttpUploadSessions)) is not HttpUploadSessions sessions ||
 				_fileStorageService.GetType() != typeof(Contracts.Impl.FolderStorageService) ||
-				_fileStorageFactory is not FolderStorageFactory)
+				_fileStorageFactory is not FolderStorageFactory factory)
 				return Task.FromResult<IActionResult>(NotFound());
 			var name = GetFsName();
 			if (string.IsNullOrEmpty(name)) name = "Default";
 			string id = Request.Query["id"];
 			string folder = Request.Query["folderId"].ToString();
-			return sessions.Receive(Request, name, folder, id, (source, token) =>
-				((Core.FolderStorage)_fileStorageFactory.Create(name)).SaveAsync(source, new FolderStorageInfo
+			return sessions.Receive(Request, factory.Settings, name, folder, id, (source, reserve, token) =>
+				((Core.FolderStorage)factory.Create(name)).PublishHttpAsync(source, new FolderStorageInfo
 				{
 					FolderId = folder, FileId = id, StorageName = name
-				}, token));
+				}, reserve, token));
 		}
 
 		[HttpPost]

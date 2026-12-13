@@ -1,3 +1,4 @@
+using FileStorage.Core.Interfaces.Settings;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
@@ -7,35 +8,40 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace FileStorage.Api.Host.Services
 {
-    /// <summary>Per-host registry of bounded, expiring HTTP upload sessions.</summary>
-    public sealed class HttpUploadSessions : IDisposable
+    /// <summary>Single-writer HTTP staging area with durable block receipts.</summary>
+    public sealed partial class HttpUploadSessions : IDisposable
     {
         private const int MiB = 1024 * 1024;
+        private sealed record Checkpoint(long Offset, long LastStart, string Chain, string LastHash,
+            string FirstHash, int FirstLength, bool FirstFinal, bool Complete, DateTime Expires);
+
         private sealed class Session
         {
-            public FileStream File;
-            public DateTime Expires;
-            public bool Busy, Complete;
-            public long Offset, LastStart;
-            public string Chain = "", LastHash, FirstHash;
-            public int FirstLength;
-            public bool FirstFinal;
+            public bool Busy, Recovered, CleanupPending;
+            public long Reserved;
+            public Checkpoint Saved;
         }
 
-        private readonly record struct Key(string Storage, string Folder, string Id, string SessionId);
-        private readonly Dictionary<Key, Session> _sessions = new();
+        private sealed class QuotaExceeded : Exception { }
+        private readonly Dictionary<string, Session> _sessions = new();
         private readonly Timer _sweep;
         private int _busy, _pending;
+        private long _reserved;
         private bool _disposed;
+        private string _directory;
+        private FileStream _lease;
         private readonly int _limit = Limit("Parallel", 16, 512);
         private readonly int _pendingLimit = Limit("Sessions", 128, 4096);
         private readonly int _idle = Limit("IdleSeconds", 60, 86400);
         private readonly TimeSpan _ttl = TimeSpan.FromSeconds(Limit("SessionSeconds", 1800, 86400));
+        private readonly long _quota = long.TryParse(Environment.GetEnvironmentVariable("FILESTORAGE_HttpUploadTempBytes"),
+            out var bytes) && bytes > 0 ? bytes : 128L * 1024 * MiB;
 
         private static int Limit(string key, int fallback, int max) =>
             int.TryParse(Environment.GetEnvironmentVariable("FILESTORAGE_HttpUpload" + key), out var value)
@@ -47,39 +53,26 @@ namespace FileStorage.Api.Host.Services
             _sweep = new Timer(_ => Sweep(), null, period, period);
         }
 
-        private void Sweep()
+        private void Reserve(Session state, long bytes)
         {
             lock (_sessions)
             {
-                var now = DateTime.UtcNow;
-                foreach (var pair in _sessions.Where(p => !p.Value.Busy && (_disposed || p.Value.Expires <= now)).ToArray())
-                    Remove(pair.Key, pair.Value);
+                if (bytes > _quota - _reserved) throw new QuotaExceeded();
+                _reserved += bytes;
+                state.Reserved += bytes;
             }
-        }
-
-        private void Remove(Key key, Session state)
-        {
-            _sessions.Remove(key);
-            if (!state.Complete) _pending--;
-            state.File?.Dispose();
-        }
-
-        public void Dispose()
-        {
-            _sweep.Dispose();
-            lock (_sessions) _disposed = true;
-            Sweep();
         }
 
         private static bool Valid(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 255 &&
             value != "." && value != ".." && value.IndexOfAny(new[] { '/', '\\', ':', '\0' }) < 0;
 
-        internal async Task<IActionResult> Receive(HttpRequest request, string storage, string folder, string id,
-            Func<Stream, CancellationToken, Task> publish)
+        internal async Task<IActionResult> Receive(HttpRequest request, IFileStorageSettings settings,
+            string storage, string folder, string id, Func<string, Action<long>, CancellationToken, Task> publish)
         {
             var q = request.Query;
             string session = q["session"], hash = q["sha256"], previous = q["previous"].ToString();
-            if (!Valid(storage) || !Valid(id) || (folder != null && !Valid(folder)) ||
+            if (!Valid(storage) || storage.Equals(DirectoryName, StringComparison.OrdinalIgnoreCase) ||
+                !Valid(id) || (folder != null && !Valid(folder)) ||
                 session?.Length != 64 || !session.All(Uri.IsHexDigit) ||
                 hash?.Length != 64 || !hash.All(Uri.IsHexDigit) ||
                 !long.TryParse(q["offset"], out long offset) || offset < 0 ||
@@ -88,7 +81,9 @@ namespace FileStorage.Api.Host.Services
                 offset > long.MaxValue - length || (offset == 0 ? previous.Length != 0 : previous.Length != 64))
                 return new BadRequestResult();
 
-            var key = new Key(storage, folder, id, session);
+            Initialize(settings.RootDirectory);
+            string key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                new[] { storage, folder, id, session })));
             Session state;
             lock (_sessions)
             {
@@ -96,101 +91,86 @@ namespace FileStorage.Api.Host.Services
                 if (!_sessions.TryGetValue(key, out state))
                 {
                     if (offset != 0) return new ConflictResult();
-                    if (_pending >= _pendingLimit) return new StatusCodeResult(429);
-                    // Bound receipts as well as partial files. Never evict a live upload.
-                    if (_sessions.Count >= _pendingLimit + 8192)
-                    {
-                        var oldest = _sessions.Where(x => !x.Value.Busy && x.Value.Complete)
-                            .OrderBy(x => x.Value.Expires).Take(256).ToArray();
-                        foreach (var pair in oldest) Remove(pair.Key, pair.Value);
-                    }
+                    if (_pending >= _pendingLimit || !MakeRoom()) return new StatusCodeResult(429);
                     _sessions.Add(key, state = new Session());
                     _pending++;
                 }
-                if (state.Busy) return new StatusCodeResult(429);
+                if (state.Busy || state.CleanupPending) return new StatusCodeResult(429);
                 state.Busy = true;
                 _busy++;
             }
 
+            string path = Path.Combine(_directory, key);
+            string part = path + ".part";
+            var token = request.HttpContext.RequestAborted;
+            var saved = state.Saved;
             try
             {
-                bool replay = offset < state.Offset;
-                if (replay)
+                if (state.Recovered)
                 {
-                    // A replay of block zero also discovers the last confirmed prefix.
-                    bool same = offset == 0
-                        ? state.FirstHash == hash && state.FirstLength == length && state.FirstFinal == final
-                        : state.LastStart == offset && state.LastHash == hash && offset + length == state.Offset && state.Complete == final;
-                    if (!same) return new ConflictResult();
+                    if (!await VerifyPrefix(part, saved, token))
+                    {
+                        state.Saved = null;
+                        return new UnprocessableEntityResult();
+                    }
+                    state.Recovered = false;
                 }
-                else if (state.Complete || offset != state.Offset || previous != state.Chain)
+
+                if (offset < (saved?.Offset ?? 0))
+                {
+                    bool same = offset == 0
+                        ? saved.FirstHash == hash && saved.FirstLength == length && saved.FirstFinal == final
+                        : saved.LastStart == offset && saved.LastHash == hash && offset + length == saved.Offset && saved.Complete == final;
+                    if (!same) return new ConflictResult();
+                    if (await CopyBlock(request.Body, null, length, token) != hash) return new UnprocessableEntityResult();
+                    return Receipt(saved);
+                }
+                if (saved?.Complete == true || offset != (saved?.Offset ?? 0) || previous != (saved?.Chain ?? "") ||
+                    (!final && saved != null && length != saved.FirstLength))
                     return new ConflictResult();
 
-                if (!replay)
+                Reserve(state, length);
+                await using (var file = new FileStream(part, offset == 0 ? FileMode.CreateNew : FileMode.Open,
+                    FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous | FileOptions.SequentialScan))
                 {
-                    state.File ??= new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()),
-                        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1,
-                        FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-                    state.File.Position = offset;
+                    if (file.Length != offset) return new ConflictResult();
+                    file.Position = offset;
+                    if (await CopyBlock(request.Body, file, length, token) != hash) return new UnprocessableEntityResult();
+                    file.Flush(true);
                 }
-                var token = request.HttpContext.RequestAborted;
-                string actual = await CopyBlock(request.Body, replay ? null : state.File, length, token);
-                if (actual != hash) return new UnprocessableEntityResult();
-                if (!replay)
+
+                var next = new Checkpoint(offset + length, offset, Chain(previous, hash), hash,
+                    saved?.FirstHash ?? hash, saved?.FirstLength ?? (int)length, saved?.FirstFinal ?? final,
+                    final, DateTime.UtcNow + _ttl);
+                // Install the intent before publication. MoveFile consumes .part on success.
+                Save(path, next);
+                if (final)
                 {
-                    if (final)
+                    try { await publish(part, size => Reserve(state, size), token); }
+                    finally
                     {
-                        state.File.Position = 0;
-                        await publish(state.File, token);
-                    }
-                    if (offset == 0)
-                    {
-                        state.FirstHash = hash;
-                        state.FirstLength = (int)length;
-                        state.FirstFinal = final;
-                    }
-                    state.LastHash = hash;
-                    state.LastStart = offset;
-                    state.Offset += length;
-                    state.Chain = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(previous + hash)));
-                    if (final)
-                    {
-                        lock (_sessions)
-                        {
-                            state.Complete = true;
-                            _pending--;
-                        }
-                        var file = state.File;
-                        state.File = null;
-                        file.Dispose();
+                        if (!File.Exists(part)) state.Saved = next;
                     }
                 }
-                return new OkObjectResult(new { offset = state.Offset, chain = state.Chain, complete = state.Complete });
+                state.Saved = next;
+                return Receipt(next);
             }
-            catch (OperationCanceledException) when (!request.HttpContext.RequestAborted.IsCancellationRequested)
+            catch (QuotaExceeded) { return new StatusCodeResult(507); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
                 return new StatusCodeResult(408);
             }
             finally
             {
-                try
-                {
-                    // A disconnect or checksum failure must never advance the committed prefix.
-                    if (state.File != null && state.File.Length != state.Offset)
-                        state.File.SetLength(state.Offset);
-                }
-                finally
-                {
-                    lock (_sessions)
-                    {
-                        state.Expires = DateTime.UtcNow + _ttl;
-                        state.Busy = false;
-                        _busy--;
-                        if (_disposed || state.Offset == 0) Remove(key, state);
-                    }
-                }
+                Finish(key, state, saved);
             }
         }
+
+        private static IActionResult Receipt(Checkpoint value) =>
+            new OkObjectResult(new { offset = value.Offset, chain = value.Chain, complete = value.Complete });
+
+        private static string Chain(string previous, string hash) =>
+            Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(previous + hash)));
 
         private async Task<string> CopyBlock(Stream input, Stream output, long remaining, CancellationToken token)
         {
