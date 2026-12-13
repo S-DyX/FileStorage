@@ -15,12 +15,24 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace FileStorage.Api.Host
 {
 	public class Startup
 	{
-		private Thread _thread;
+		private sealed class TcpWorker : BackgroundService
+		{
+			private readonly TcpCommandServer _server;
+			public TcpWorker(TcpCommandServer server) => _server = server;
+
+			protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+			{
+				var running = _server.StartAsync();
+				using var registration = stoppingToken.Register(_server.Stop);
+				await running.ConfigureAwait(false);
+			}
+		}
 		public static IServiceProvider Factory;
 		public Startup(IConfiguration configuration)
 		{
@@ -33,6 +45,7 @@ namespace FileStorage.Api.Host
 		public void ConfigureServices(IServiceCollection services)
 		{
 			services.AddControllers();
+			services.AddHostedService<TcpWorker>();
 		}
 
 		public void ConfigureContainer(ContainerBuilder builder)
@@ -124,13 +137,6 @@ namespace FileStorage.Api.Host
 			app.UseRouting();
 			app.UseCors(x => x.AllowAnyHeader().AllowAnyMethod().AllowAnyOrigin());
 			app.UseEndpoints(endpoints => { endpoints.MapControllers(); });
-
-			var commandChat = Factory?.GetService(typeof(TcpCommandServer)) as TcpCommandServer;
-			if (commandChat != null)
-			{
-				_thread = new Thread(() => { commandChat?.Start(); });
-				_thread.Start();
-			}
 		}
 	}
 }

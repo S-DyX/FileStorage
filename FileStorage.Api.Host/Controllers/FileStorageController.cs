@@ -118,12 +118,25 @@ namespace FileStorage.Api.Host.Controllers
 			return Ok();
 		}
 
+		private Task SaveUploadAsync(Stream stream, string id, string storageName)
+		{
+			if (_fileStorageService.GetType() == typeof(Contracts.Impl.FileStorageService) &&
+				_fileStorageFactory is FileStorageFactory &&
+				_fileStorageFactory.Create(string.IsNullOrEmpty(storageName) ? "Default" : storageName) is Core.FileStorage store)
+				return store.SaveAsync(stream, id, HttpContext.RequestAborted);
+			_fileStorageService.SaveStream(stream, id, storageName);
+			return Task.CompletedTask;
+		}
+
+		[NonAction]
+		public IActionResult Upload(IFormFileCollection files) => UploadAsync(files).GetAwaiter().GetResult();
+
 		[HttpPost]
 		[Route("upload")]
 		// без снятия лимитов Kestrel (30 МБ) и формы (128 МБ) большие файлы не загружались
 		[DisableRequestSizeLimit]
 		[RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
-		public IActionResult Upload(IFormFileCollection files)
+		public async Task<IActionResult> UploadAsync(IFormFileCollection files)
 		{
 			var storageName = GetFsName();
 
@@ -132,14 +145,14 @@ namespace FileStorage.Api.Host.Controllers
 			var result = new List<object>();
 			if (files.Count == 0)
 			{
-				var file = Request.Multipart(ModelState);
+				var file = await Request.MultipartAsync(ModelState);
 				if (file?.Stream != null)
 				{
 					using (var stream = file.Stream)
 					{
 						var name = file.File.Name;
 						var id = _fileStorageService.GetIdByExternal(name);
-						_fileStorageService.SaveStream(stream, id, storageName);
+						await SaveUploadAsync(stream, id, storageName);
 						result.Add(new
 						{
 							FileName = name,
@@ -160,7 +173,7 @@ namespace FileStorage.Api.Host.Controllers
 					using (var stream = file.OpenReadStream())
 					{
 						var id = _fileStorageService.GetIdByExternal(name);
-						_fileStorageService.SaveStream(stream, id, storageName);
+						await SaveUploadAsync(stream, id, storageName);
 						result.Add(new
 						{
 							FileName = name,

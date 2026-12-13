@@ -117,7 +117,7 @@ namespace FileStorage.Core.Helpers
 
 				var entry = zip.Entries[0];
 				if (entry.Length > MemoryThreshold)
-					return DecompressedFileCache.Open(info, entry);
+					return DecompressedFileCache.Open(info, entry) ?? ArchiveEntryStream.Open(archive);
 
 				// Stream.ReadExactly is not available in .NET 6
 				var result = new MemoryStream((int)entry.Length);
@@ -151,7 +151,7 @@ namespace FileStorage.Core.Helpers
 		/// <summary>
 		/// Is the type of the file (by its signature) in the list of compressible types.
 		/// </summary>
-		private static bool IsCompressible(string fileName, FileCompressionSettings settings)
+		internal static bool IsCompressible(string fileName, FileCompressionSettings settings)
 		{
 			var signature = FileSignatureDetector.Detect(fileName);
 			return signature == null
@@ -180,11 +180,41 @@ namespace FileStorage.Core.Helpers
 	/// </summary>
 	internal static class DecompressedFileCache
 	{
+		private static long _reserved;
+		private static readonly long Limit = long.TryParse(Environment.GetEnvironmentVariable("FILESTORAGE_ArchiveCacheBytes"), out var configured)
+			&& configured >= 0 ? configured : 1L << 30;
+
+		private static bool Reserve(long size)
+		{
+			while (true)
+			{
+				long used = Interlocked.Read(ref _reserved);
+				if (size > Limit - used) return false;
+				if (Interlocked.CompareExchange(ref _reserved, used + size, used) == used) return true;
+			}
+		}
+
+		private static void Release(CacheItem item)
+		{
+			if (item.FileName == null) return;
+			FileArchive.TryDelete(item.FileName);
+			if (!File.Exists(item.FileName)) Interlocked.Add(ref _reserved, -item.Size);
+			item.FileName = null;
+		}
+
 		private static readonly TimeSpan IdleTime = TimeSpan.FromMinutes(5);
 		private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(1);
 		private static readonly ConcurrentDictionary<string, CacheItem> Items = new ConcurrentDictionary<string, CacheItem>(StringComparer.Ordinal);
 		private static readonly string CacheDirectory = CreateCacheDirectory();
-		private static readonly Timer CleanupTimer = new Timer(_ => Cleanup(), null, CleanupInterval, CleanupInterval);
+		private static readonly Timer CleanupTimer = CreateTimer();
+
+		private static Timer CreateTimer()
+		{
+			if (ExecutionContext.IsFlowSuppressed())
+				return new Timer(_ => Cleanup(), null, CleanupInterval, CleanupInterval);
+			using (ExecutionContext.SuppressFlow())
+				return new Timer(_ => Cleanup(), null, CleanupInterval, CleanupInterval);
+		}
 
 		/// <summary>
 		/// Read only stream over the unpacked copy of the archive entry.
@@ -203,23 +233,43 @@ namespace FileStorage.Core.Helpers
 					if (item.FileName == null || item.ArchiveWriteTime != archive.LastWriteTimeUtc
 						|| item.ArchiveLength != archive.Length || !File.Exists(item.FileName))
 					{
+						Release(item);
 						var fileName = Path.Combine(CacheDirectory, Guid.NewGuid().ToString("N"));
+						if (!Reserve(entry.Length))
+						{
+							item.IsRemoved = true;
+							Items.TryRemove(archive.FullName, out _);
+							return null;
+						}
+						item.Size = entry.Length;
+						item.FileName = fileName;
 						try
 						{
 							using (var input = entry.Open())
 							using (var output = new FileStream(fileName, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920))
 							{
-								input.CopyTo(output);
+								var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(65536);
+								try
+								{
+									long left = entry.Length;
+									while (left > 0)
+									{
+										int n = input.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
+										if (n == 0) throw new EndOfStreamException();
+										output.Write(buffer, 0, n);
+										left -= n;
+									}
+									if (input.ReadByte() != -1) throw new InvalidDataException();
+								}
+								finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
 							}
 						}
 						catch
 						{
-							FileArchive.TryDelete(fileName);
+							Release(item);
 							throw;
 						}
 
-						FileArchive.TryDelete(item.FileName);
-						item.FileName = fileName;
 						item.ArchiveWriteTime = archive.LastWriteTimeUtc;
 						item.ArchiveLength = archive.Length;
 					}
@@ -242,7 +292,7 @@ namespace FileStorage.Core.Helpers
 					if (item.LastAccess > expired)
 						continue;
 					item.IsRemoved = true;
-					FileArchive.TryDelete(item.FileName);
+					Release(item);
 					Items.TryRemove(pair.Key, out _);
 				}
 			}
@@ -270,6 +320,7 @@ namespace FileStorage.Core.Helpers
 
 		private sealed class CacheItem
 		{
+			public long Size { get; set; }
 			public string FileName { get; set; }
 
 			public DateTime ArchiveWriteTime { get; set; }

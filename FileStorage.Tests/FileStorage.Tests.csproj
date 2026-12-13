@@ -8,6 +8,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.6.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.4" PrivateAssets="all" />
+    <ProjectReference Include="../FileStorage.Api.Host/FileStorage.Api.Host.csproj" />
     <ProjectReference Include="../FileStorage.Contracts.Impl/FileStorage.Contracts.Impl.csproj" />
     <ProjectReference Include="../FileStorage.Contracts.Rest.Impl/FileStorage.Contracts.Rest.Impl.csproj" />
   </ItemGroup>

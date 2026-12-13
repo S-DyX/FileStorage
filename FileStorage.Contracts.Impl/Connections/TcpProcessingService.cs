@@ -101,7 +101,9 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 
 		public void Dispose()
-		{ 
+		{
+			_tcpSocketCommand.EventRobotMessage -= ReceivedRobotMessage;
+			_tcpSocketCommand.Dispose();
 		}
 
 	}

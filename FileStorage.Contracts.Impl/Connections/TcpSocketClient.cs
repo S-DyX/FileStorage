@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -17,14 +18,14 @@ namespace FileStorage.Contracts.Impl.Connections
 		private readonly ILocalLogger _localLogger;
 		private TcpClient _clientSocket;
 		private NetworkStream _stream;
-		private object _sync = new object();
-		private Thread _processingThread;
+		private readonly object _sync = new object();
+		private CancellationTokenSource _lifetime;
 
 		public TcpClient ClientSocket => _clientSocket;
-		private bool _isRun;
 
-		private int _port;
-		private string _address;
+
+		private readonly int _port;
+		private readonly string _address;
 		public TcpSocketHotelClient(IFileStorageSettings settings, ILocalLogger localLogger = null)
 		{
 			_port = 11581;
@@ -45,14 +46,14 @@ namespace FileStorage.Contracts.Impl.Connections
 		public event RobotMessage EventRobotMessage;
 
 
-		private bool _isAuth;
+		private volatile bool _isAuth;
 
 		private readonly object _syncAuth = new object();
 		public bool IsConnected
 		{
 			get
 			{
-				return _clientSocket != null && _clientSocket.Connected;
+				return _clientSocket?.Connected == true;
 			}
 		}
 
@@ -65,73 +66,56 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 		public void Auth()
 		{
-			if (_isAuth && IsConnected)
-				return;
-			AuthLocal();
-			if (!_isAuth)
-				Thread.Sleep(1000);
-		}
-
-		private void AuthLocal()
-		{
-
-
 			lock (_syncAuth)
 			{
-				if (IsConnected && _isAuth)
+				if (_isAuth && IsConnected)
 					return;
-
-				if (IsConnected)
-					_clientSocket.Close();
-
-				Connect();
-
-				if (!IsConnected)
+				Stop();
+				var client = new TcpClient { ReceiveTimeout = 1000, SendTimeout = 1000 };
+				try
 				{
-					_localLogger?.Error("Connection is close; TcpSocketRobotClient");
-					return;
-				}
-
-				_localLogger?.Error("Command Socket start auth");
-
-				var authMessage = GetRobotAuth();
-				var bytes = GetBytes(authMessage);
-				SendLocal(bytes);
-
-				_localLogger?.Info("Command Socket start auth message sent");
-				TcpCommonMessage message = null;
-				for (int i = 0; i < 10; i++)
-				{
-					message = Process();
-					if (message != null)
-						break;
-					Thread.Sleep(100);
-				}
-				if (message != null)
-				{
-					switch (message.Type)
+					using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+					using (deadline.Token.Register(client.Dispose))
 					{
-						case TcpMessageType.OpenConnection:
-						case TcpMessageType.Ok:
+						client.Connect(IPAddress.Parse(_address), _port);
+						var stream = client.GetStream();
+						stream.SendBytes(GetBytes(GetRobotAuth()));
+						var reader = new TcpFrameReader();
+						var buffer = new byte[8192];
+						List<string> commands;
+						do
+						{
+							int n = stream.Read(buffer, 0, buffer.Length);
+							if (n == 0) throw new EndOfStreamException();
+							commands = reader.Append(buffer, n);
+						} while (commands.Count == 0);
+						var reply = JsonConvert.DeserializeObject<TcpCommonMessage>(commands[0]);
+						if (reply?.Type is not (TcpMessageType.OpenConnection or TcpMessageType.Ok))
+						{
+							client.Dispose();
+							if (reply != null) EventRobotMessage?.Invoke(new[] { reply });
+							return;
+						}
+						deadline.CancelAfter(Timeout.Infinite);
+						deadline.Token.ThrowIfCancellationRequested();
+						var lifetime = new CancellationTokenSource();
+						lock (_sync)
+						{
+							_clientSocket = client;
+							_stream = stream;
+							_lifetime = lifetime;
 							_isAuth = true;
-							_localLogger?.Info("Command connection Established");
-							if (!_isRun)
-							{
-								_isRun = true;
-
-								EventRobotMessage?.Invoke(new[] { message });
-								if (_processingThread == null)
-								{
-									_processingThread = new Thread(GetMessage);
-									_processingThread.Start();
-								}
-							}
-
-							break;
-						default:
-							EventRobotMessage?.Invoke(new[] { message });
-							break;
+						}
+						EventRobotMessage?.Invoke(new[] { reply });
+						if (_clientSocket == client)
+							_ = ReceiveAsync(client, stream, reader, buffer, commands, lifetime.Token);
 					}
+				}
+				catch (Exception ex)
+				{
+					client.Dispose();
+					Stop();
+					_localLogger?.Error($"TCP connection failed: {_host}", ex);
 				}
 			}
 		}
@@ -146,73 +130,6 @@ namespace FileStorage.Contracts.Impl.Connections
 			authMessage.RequestId = Guid.NewGuid().ToString();
 			return authMessage;
 		}
-
-		private void Connect(bool retry = false)
-		{
-			if (!IsConnected)
-			{
-				int count = 0;
-				_localLogger?.Info($"Command Socket start connect:{_host}");
-				lock (_sync)
-				{
-					if (IsConnected)
-						return;
-
-					_isAuth = false;
-
-					while (!IsConnected)
-					{
-
-						count++;
-						try
-						{
-							if (_clientSocket != null && _clientSocket.Connected)
-								continue;
-
-							if (_clientSocket != null)
-							{
-								_clientSocket.Dispose();
-								_clientSocket = null;
-							}
-
-							if (_clientSocket == null)
-							{
-								_clientSocket = new TcpClient();
-								_clientSocket.ReceiveTimeout = 1000;
-								_clientSocket.SendTimeout = 1000;
-							}
-							_localLogger?.Info($"Command Socket Try to connect:{_host},{_clientSocket.Client.Connected}");
-							if (!_clientSocket.Client.Connected)
-							{
-								_localLogger?.Info($"Command Socket open:{_host},{_clientSocket.Client.Connected}");
-
-								var ip = IPAddress.Parse(_address);
-								_clientSocket.Connect(ip, _port);
-								_stream = _clientSocket.GetStream();
-								_localLogger?.Info($"Command Socket connection return:{_host},{_clientSocket.Connected}");
-							}
-
-						}
-						catch (Exception ex)
-						{
-							_localLogger?.Error($"Error to connect:{ex}", ex);
-							_clientSocket?.Dispose();
-							_clientSocket = null;
-							if (count > 100)
-								Thread.Sleep(4000);
-							Thread.Sleep(400);
-							if (!retry)
-								return;
-
-
-						}
-					}
-
-
-				}
-			}
-		}
-
 
 		private Dictionary<TcpMessageType, TcpCommonMessage> _commands = new Dictionary<TcpMessageType, TcpCommonMessage>();
 
@@ -259,168 +176,77 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 		private void SendLocal(byte[] bytes)
 		{
-			//Console.WriteLine("Send data");
-			lock (_sync)
+			lock (_syncAuth)
 			{
-				_stream?.SendBytes(bytes);
-			}
-
-		}
-		private void GetMessage()
-		{
-			while (_isRun)
-			{
-				var data = string.Empty;
 				try
 				{
-					if (!IsConnected || !_isAuth)
-					{
-						Auth();
-						continue;
-					}
-
-
-					_localLogger?.Info("Command Socket Receive message");
-
-					int i = 0;
-					while (_isRun && IsConnected && (!_stream.DataAvailable || _clientSocket.Available == 0))
-					{
-						Thread.Sleep(10);
-						if (i == 50)
-						{
-							_stream.SendBytes(new Byte[] { 32 });
-							i = 0;
-						}
-
-						i++;
-					}
-
-					if (_clientSocket.Available > 0 || _stream.DataAvailable)
-					{
-						var bytesFrom = new byte[_clientSocket.Available];
-						var receivedSize = _stream.Read(bytesFrom, 0, (int)bytesFrom.Length);
-						_localLogger?.Info($"Tcp socket message from server. size={receivedSize}");
-
-						if (receivedSize < 3)
-							continue;
-
-
-
-						_localLogger?.Info($"From server received message data {data}");
-						var commands = bytesFrom.GetCommands();
-						foreach (var command in commands)
-						{
-							if (command.StartsWith("{"))
-							{
-								var single = JsonConvert.DeserializeObject<TcpCommonMessage>(command);
-								Evaluate(new[] { single });
-							}
-							else if (command.StartsWith("["))
-							{
-								var array = JsonConvert.DeserializeObject<TcpCommonMessage[]>(command);
-								if (array != null)
-									Evaluate(array);
-							}
-							else
-							{
-
-								var start = 0;
-								var list = new List<TcpCommonMessage>();
-								for (var index = 0; index < command.Length; index++)
-								{
-									var str = command[index];
-									switch (str)
-									{
-										case '[':
-											start = index;
-											break;
-										case ']':
-											if (index > start)
-											{
-												var value = command.Substring(start, index - start + 1);
-												var messages = JsonConvert.DeserializeObject<TcpCommonMessage[]>(value);
-												if (messages != null)
-												{
-													list.AddRange(messages);
-
-												}
-											}
-
-											break;
-
-									}
-								}
-
-								if (list.Any())
-								{
-									Evaluate(list.ToArray());
-								}
-							}
-						}
-					}
+					lock (_sync) _stream?.SendBytes(bytes);
 				}
-
-				catch (Exception e)
+				catch
 				{
-					_localLogger?.Error($"{data};{e.Message}", e);
-					Thread.Sleep(500);
+					Stop();
+					throw;
 				}
 			}
 
-
 		}
-
-		private void Evaluate(TcpCommonMessage[] messages)
+		private async Task ReceiveAsync(TcpClient client, NetworkStream stream, TcpFrameReader reader,
+			byte[] buffer, List<string> commands, CancellationToken token)
 		{
-			EventRobotMessage?.Invoke(messages);
-
-		}
-
-		private static int _count = 0;
-
-		private bool IsRun()
-		{
-			return _isRun;
-		}
-		private TcpCommonMessage Process()
-		{
-			if (!IsConnected)
-				return null;
-			var bytesFrom = new byte[4096];
-			_localLogger?.Info("Try to Receive message");
-			lock (_sync)
+			await Task.Yield();
+			try
 			{
-				if (_stream.DataAvailable)
+				var heartbeat = Task.Delay(500, token);
+				int start = 1; // подтверждение уже обработано
+				while (!token.IsCancellationRequested)
 				{
-					var bytesLen = _stream.Read(bytesFrom, 0, bytesFrom.Length);
-
-				}
-				else
-				{
-					return null;
+					for (int i = start; i < commands.Count && !token.IsCancellationRequested; i++)
+					{
+						var json = commands[i].TrimStart();
+						var messages = json.StartsWith("[")
+							? JsonConvert.DeserializeObject<TcpCommonMessage[]>(json)
+							: new[] { JsonConvert.DeserializeObject<TcpCommonMessage>(json) };
+						if (messages != null) EventRobotMessage?.Invoke(messages);
+					}
+					start = 0;
+					var read = stream.ReadAsync(buffer.AsMemory(), token).AsTask();
+					while (!read.IsCompleted)
+					{
+						if (await Task.WhenAny(read, heartbeat).ConfigureAwait(false) == read || token.IsCancellationRequested)
+							break;
+						lock (_sync)
+							if (_clientSocket == client) stream.SendBytes(new byte[] { 32 });
+						heartbeat = Task.Delay(500, token);
+					}
+					int n = await read.ConfigureAwait(false);
+					if (n == 0) break;
+					commands = reader.Append(buffer, n);
 				}
 			}
-			var commands = bytesFrom.GetCommands();
-			var last = commands.LastOrDefault();
-			if (!string.IsNullOrEmpty(last))
+			catch (Exception ex)
 			{
-				return JsonConvert.DeserializeObject<TcpCommonMessage>(last);
+				if (!token.IsCancellationRequested) _localLogger?.Error("TCP receive failed", ex);
 			}
-
-
-			return null;
+			finally
+			{
+				lock (_syncAuth)
+					if (_clientSocket == client) Stop();
+			}
 		}
-
 
 		public void Stop()
 		{
-			_isRun = false;
-			_clientSocket?.Close();
-			_stream?.Dispose();
-			_stream = null;
-			_processingThread = null;
-			_clientSocket = null;
-
+			lock (_syncAuth)
+			lock (_sync)
+			{
+				_isAuth = false;
+				_lifetime?.Cancel();
+				_lifetime?.Dispose();
+				_lifetime = null;
+				_clientSocket?.Dispose();
+				_clientSocket = null;
+				_stream = null;
+			}
 		}
 
 		public void Dispose()

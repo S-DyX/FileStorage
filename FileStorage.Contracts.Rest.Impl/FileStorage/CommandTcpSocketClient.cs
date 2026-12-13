@@ -138,9 +138,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 					_clientSocket.ReceiveBufferSize = 65536;
 					_clientSocket.ReceiveTimeout = 700;
 					_clientSocket.SendTimeout = 1000;
-					_clientSocket.ConnectAsync(_ip, _port, timeout.Token).AsTask().GetAwaiter().GetResult();
+					using (timeout.Token.Register(_clientSocket.Dispose))
+					{
+						_clientSocket.Connect(_ip, _port);
+						timeout.CancelAfter(Timeout.Infinite);
+						timeout.Token.ThrowIfCancellationRequested();
+					}
 				}
-				catch (OperationCanceledException ex) when (timeout.IsCancellationRequested)
+				catch (Exception ex) when (timeout.IsCancellationRequested)
 				{
 					Disconnect();
 					throw new TimeoutException("TCP connection timed out", ex);

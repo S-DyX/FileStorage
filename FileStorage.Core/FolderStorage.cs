@@ -17,7 +17,7 @@ namespace FileStorage.Core
 	/// <summary>
 	/// Hierarchical file storage stored on disk
 	/// </summary>
-	public sealed class FolderStorage : IFolderStorage, IDisposable
+	public sealed partial class FolderStorage : IFolderStorage, IDisposable
 	{
 		private readonly string _name;
 		private readonly IFileStorageSettings _settings;
@@ -95,14 +95,14 @@ namespace FileStorage.Core
 			}
 		}
 
-		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, FolderStorageInfo info, bool contentAddressed = false)
+		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, FolderStorageInfo info, bool contentAddressed = false, (bool Same, bool Compressed)? prepared = null)
 		{
 			var length = new FileInfo(filenameFrom).Length;
 			var target = new FileInfo(fileNameTo);
 			var archiveTo = FileArchive.GetArchiveName(fileNameTo);
 			// Если id — это хеш содержимого (SaveAsHash), файл с тем же id и размером уже тот же самый:
 			// побайтное сравнение (чтение обоих файлов целиком) не нужно. Для явного id сравниваем содержимое.
-			var sameFile = target.Exists && target.Length == length && (contentAddressed || StreamHelper.FilesAreEqual(fileNameTo, filenameFrom));
+			var sameFile = target.Exists && target.Length == length && (contentAddressed || (prepared?.Same ?? StreamHelper.FilesAreEqual(fileNameTo, filenameFrom)));
 			// сохранённый ранее файл мог быть сжат: для хеша содержимого достаточно сравнить размер
 			var sameArchive = !target.Exists && contentAddressed && _fileStorageVirtual.Exists(archiveTo) && FileArchive.GetLength(archiveTo) == length;
 			if (sameFile || sameArchive)
@@ -112,7 +112,7 @@ namespace FileStorage.Core
 				_fileStorageVirtual.Add(sameFile ? fileNameTo : archiveTo);
 				return;
 			}
-			if (!TryMoveCompressed(fileNameTo, filenameFrom, fileInfo.Name))
+			if (!TryMoveCompressed(fileNameTo, filenameFrom, fileInfo.Name, prepared?.Compressed))
 			{
 				// File.Move перезаписывает существующий файл. Раньше новое содержимое того же размера молча
 				// выбрасывалось, а если кеш считал файл существующим, а на диске его не было, данные терялись.
@@ -127,10 +127,10 @@ namespace FileStorage.Core
 		/// Сохраняет файл архивом "&lt;id&gt;.zip", если его тип хорошо сжимается (см. настройку Compression).
 		/// </summary>
 		/// <returns>false — файл не сжат и остаётся во временном файле</returns>
-		private bool TryMoveCompressed(string fileNameTo, string filenameFrom, string id)
+		private bool TryMoveCompressed(string fileNameTo, string filenameFrom, string id, bool? prepared)
 		{
 			var archiveFrom = filenameFrom + FileArchive.Extension + ".tmp";
-			if (!FileArchive.TryCompress(filenameFrom, archiveFrom, id, _settings.Compression, _localLogger))
+			if (!(prepared ?? FileArchive.TryCompress(filenameFrom, archiveFrom, id, _settings.Compression, _localLogger)))
 				return false;
 
 			// Сначала архив встаёт на место, затем удаляется прежняя версия без сжатия.

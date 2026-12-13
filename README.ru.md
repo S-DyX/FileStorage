@@ -231,8 +231,42 @@ if (storage.Exists("contract-17"))
     using var stream = storage.GetStream("contract-17");   // сжатые файлы распаковываются прозрачно
 }
 
-var token = storage.SaveAsHash(File.OpenRead("photo.jpg")); // id = SHA-1 содержимого
+using var photo = File.OpenRead("photo.jpg");
+var token = storage.SaveAsHash(photo); // id = SHA-1 содержимого
 ```
+
+### Асинхронные файловые операции
+
+В классах FileStorage и FolderStorage доступны SaveAsync (поток или массив байтов),
+SaveStreamAsync (возвращает FileToken), AppendAsync, ReadAsync и CopyToAsync.
+В FileStorage также есть SaveAsHashAsync и GetHashAsync. Все методы принимают CancellationToken.
+Существующие интерфейсы сохранены. Для одновременного запуска примеров используйте разные имена хранилищ.
+
+```csharp
+using var files = new FileStorage.Core.FileStorage("async-docs", settings, new FileStorageVirtual(), null);
+using var folders = new FolderStorage("images", settings, new FileStorageVirtual(), null);
+var info = new FolderStorageInfo { FolderId = new string('A', 40), FileId = new string('B', 40) };
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await using var source = new FileStream("photo.jpg", FileMode.Open, FileAccess.Read,
+    FileShare.Read, 65536, FileOptions.Asynchronous);
+var saved = await files.SaveAsHashAsync(source, timeout.Token);
+source.Position = 0;
+await folders.SaveAsync(source, info, timeout.Token);
+var header = new byte[128];
+int read = await folders.ReadAsync(info, header, 0, timeout.Token);
+await files.CopyToAsync(saved.StorageId, Stream.Null, timeout.Token);
+```
+
+Потоки вызывающего кода остаются открытыми. ReadAsync заполняет диапазон до конца файла.
+При отсутствии файла возникает FileNotFoundException. Отмена сохранения до публикации оставляет
+прежний файл на месте. При отмене прямого дописывания часть данных может сохраниться.
+Открытие файла, операции с метаданными, переименование и фиксация в журнале синхронные.
+Асинхронное чтение сжатых данных выполняется напрямую из ZIP.
+
+FILESTORAGE_ArchiveCacheBytes задаёт лимит логического размера распакованных копий на процесс
+при запуске. По умолчанию доступен 1 ГиБ, ноль отключает дисковый кеш. Если для файла больше
+1 МиБ места в кеше нет, GetStream читает ZIP напрямую. Перемотка назад при этом повторяет
+распаковку с начала. Копии удаляются после пяти минут простоя.
 
 ## Лицензия
 

@@ -229,8 +229,41 @@ if (storage.Exists("contract-17"))
     using var stream = storage.GetStream("contract-17");   // compressed files are unpacked transparently
 }
 
-var token = storage.SaveAsHash(File.OpenRead("photo.jpg")); // id = SHA-1 of the content
+using var photo = File.OpenRead("photo.jpg");
+var token = storage.SaveAsHash(photo); // id = SHA-1 of the content
 ```
+
+### Asynchronous file I/O
+
+The concrete FileStorage and FolderStorage classes expose SaveAsync (stream or byte array),
+SaveStreamAsync (returns FileToken), AppendAsync, ReadAsync and CopyToAsync. FileStorage also
+provides SaveAsHashAsync and GetHashAsync. All accept a CancellationToken. The existing interfaces
+remain unchanged. Use separate storage names when running these examples together.
+
+```csharp
+using var files = new FileStorage.Core.FileStorage("async-docs", settings, new FileStorageVirtual(), null);
+using var folders = new FolderStorage("images", settings, new FileStorageVirtual(), null);
+var info = new FolderStorageInfo { FolderId = new string('A', 40), FileId = new string('B', 40) };
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await using var source = new FileStream("photo.jpg", FileMode.Open, FileAccess.Read,
+    FileShare.Read, 65536, FileOptions.Asynchronous);
+var saved = await files.SaveAsHashAsync(source, timeout.Token);
+source.Position = 0;
+await folders.SaveAsync(source, info, timeout.Token);
+var header = new byte[128];
+int read = await folders.ReadAsync(info, header, 0, timeout.Token);
+await files.CopyToAsync(saved.StorageId, Stream.Null, timeout.Token);
+```
+
+Streams supplied by the caller stay open. ReadAsync fills the requested range up to EOF.
+A missing file raises FileNotFoundException. Cancelling a staged save before publication leaves the
+previous file intact. Cancelling a direct append can leave a partial addition. File opens, metadata,
+renames and the journal commit are synchronous. Async archive reads decompress directly from ZIP.
+
+Set FILESTORAGE_ArchiveCacheBytes before startup to limit the logical size of cached unpacked files
+per process (default 1 GiB, zero disables disk caching). Synchronous GetStream reads entries above
+1 MiB directly from ZIP if the cache cannot reserve enough space. Seeking backwards then restarts
+decompression. Cached entries expire after five idle minutes.
 
 ## License
 

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Net;
 using System.Net.Http.Headers; 
 using Microsoft.AspNetCore.Http;
@@ -58,21 +59,17 @@ namespace FileStorage.Api.Host.Helpers
 		}
 
 
-		public static FileResult Multipart(this HttpRequest request, ModelStateDictionary modelState)
+		public static FileResult Multipart(this HttpRequest request, ModelStateDictionary modelState) =>
+			MultipartAsync(request, modelState).GetAwaiter().GetResult();
+
+		public static async Task<FileResult> MultipartAsync(this HttpRequest request, ModelStateDictionary modelState)
 		{
 			if (MultipartRequestHelper.IsMultipartContentType(request.ContentType))
 			{
-				// Used to accumulate all the form url encoded key value pairs in the 
-				// request.
-				var formAccumulator = new KeyValueAccumulator();
-
 				var boundary = request.GetMultipartBoundary();
 				var reader = new MultipartReader(boundary, request.Body);
 				
-				var section = reader.ReadNextSectionAsync().Result;
-				// тело может быть не буферизовано (буферизация включается только для небольших запросов)
-				if (request.Body.CanSeek)
-					request.Body.Position = 0;
+				var section = await reader.ReadNextSectionAsync(request.HttpContext.RequestAborted).ConfigureAwait(false);
 				while (section != null)
 				{
 					var hasContentDispositionHeader =
@@ -104,7 +101,7 @@ namespace FileStorage.Api.Host.Helpers
 							}
 
 							var fileName = WebUtility.HtmlEncode(
-								contentDisposition.FileName);
+								contentDisposition.FileName ?? contentDisposition.FileNameStar ?? string.Empty);
 							// Раньше файл целиком копировался в MemoryStream. Теперь — во временный файл,
 							// который удаляется при закрытии потока; копирование асинхронное, потому что
 							// синхронное чтение тела запроса в Kestrel запрещено.
@@ -113,7 +110,7 @@ namespace FileStorage.Api.Host.Helpers
 								FileOptions.DeleteOnClose | FileOptions.Asynchronous);
 							try
 							{
-								section.Body.CopyToAsync(tempFile).GetAwaiter().GetResult();
+								await section.Body.CopyToAsync(tempFile, request.HttpContext.RequestAborted).ConfigureAwait(false);
 								tempFile.Position = 0;
 							}
 							catch
@@ -132,23 +129,12 @@ namespace FileStorage.Api.Host.Helpers
 								}
 							};
 							return file;
-							//using (var targetStream = System.IO.File.Create(
-							//	Path.Combine(_targetFilePath, trustedFileNameForFileStorage)))
-							//{
-							//	await targetStream.WriteAsync(streamedFileContent);
-
-							//	_logger.LogInformation(
-							//		"Uploaded file '{TrustedFileNameForDisplay}' saved to " +
-							//		"'{TargetFilePath}' as {TrustedFileNameForFileStorage}",
-							//		trustedFileNameForDisplay, _targetFilePath,
-							//		trustedFileNameForFileStorage);
-							//}
 						}
 					}
 
 					// Drain any remaining section body that hasn't been consumed and
 					// read the headers for the next section.
-					section = reader.ReadNextSectionAsync().Result;
+					section = await reader.ReadNextSectionAsync(request.HttpContext.RequestAborted).ConfigureAwait(false);
 				}
 			}
 

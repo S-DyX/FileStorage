@@ -35,7 +35,9 @@ namespace FileStorage.Contracts.Impl.Connections
 			_serverSocket = new TcpListener(IPAddress.Parse(_settings.Connection.Tcp.Address), _settings.Connection.Tcp.Port);
 		}
 
-		public void Start()
+		public void Start() => StartAsync().GetAwaiter().GetResult();
+
+		public async Task StartAsync()
 		{
 			using var lifetime = new CancellationTokenSource();
 			lock (_sync)
@@ -50,7 +52,7 @@ namespace FileStorage.Contracts.Impl.Connections
 
 			try
 			{
-				ListenAsync(lifetime.Token).GetAwaiter().GetResult();
+				await ListenAsync(lifetime.Token).ConfigureAwait(false);
 			}
 			finally
 			{
