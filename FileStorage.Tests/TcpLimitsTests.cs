@@ -72,7 +72,7 @@ public partial class ResourceTests
         return (SemaphoreSlim)limits.GetType().GetField(name, Private).GetValue(limits);
     }
 
-    private static ClientType Block(Client client, string session, bool close = false, string folder = null)
+    private static ClientType Block(Client client, string session, bool close = false, string folder = null, byte[] bytes = null)
     {
         var id = Guid.NewGuid().ToString();
         client.Send(JsonConvert.SerializeObject(new TcpCommonMessage
@@ -81,7 +81,7 @@ public partial class ResourceTests
             WriteCommand = new WriteMessage
             {
                 FileId = new string('a', 40), SessionId = session, FolderId = folder,
-                StorageName = folder == null ? "docs" : "folders", Content = new byte[] { 1, 2 }, IsClose = close
+                StorageName = folder == null ? "docs" : "folders", Content = bytes ?? new byte[] { 1, 2 }, IsClose = close
             }
         }));
         return client.GetMessage(id).Type;
@@ -133,14 +133,100 @@ public partial class ResourceTests
         Assert.True(File.Exists(server.Files.GetFullName(new string('a', 40), "docs")));
     }
 
+    private static SemaphoreSlim WriterSlots() =>
+        (SemaphoreSlim)typeof(FileStorageFactory).Assembly.GetType("FileStorage.Core.Helpers.TcpUploads")
+            .GetField("WriterSlots", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .GetValue(null);
+
+    [Fact]
+    public async Task ExplicitCancellationClosesWriterAndRejectsTrailingBlock()
+    {
+        await using var server = new TransferServer();
+        using var client = server.Connect(out _);
+        var id = new string('a', 40);
+        var file = server.Files.GetFullName(id, "docs");
+        Assert.Equal(ClientType.Write, Block(client, "cancel", bytes: new byte[65536]));
+        Assert.Equal(15, WriterSlots().CurrentCount);
+        server.Files.DeleteTemp(id, "docs");
+        Assert.False(File.Exists(file + "_cancel.tmp"));
+        Assert.Equal(16, WriterSlots().CurrentCount);
+        Assert.Equal(ClientType.InternalServerError, Block(client, "cancel", true));
+        Assert.False(File.Exists(file));
+        Assert.Equal(ClientType.Write, Block(client, "new", true));
+    }
+
+    [Fact]
+    public async Task LargeWritesShareOneHandlePerConnectionAndCloseBeforeCommit()
+    {
+        await using var server = new TransferServer();
+        using var client = server.Connect(out var connection);
+        var slots = WriterSlots();
+        var data = new byte[65536];
+        new Random(84).NextBytes(data);
+        Assert.Equal(16, slots.CurrentCount);
+        Assert.Equal(ClientType.Write, Block(client, "first", bytes: data));
+        Assert.Equal(15, slots.CurrentCount);
+        Assert.Equal(ClientType.Write, Block(client, "second", bytes: data));
+        Assert.Equal(15, slots.CurrentCount);
+        Assert.Equal(ClientType.Write, Block(client, "first", bytes: data));
+        Assert.Equal(ClientType.Write, Block(client, "first", true));
+        Assert.Equal(16, slots.CurrentCount);
+
+        var path = server.Files.GetFullName(new string('a', 40), "docs");
+        Assert.True(data.Concat(data).Concat(new byte[] { 1, 2 }).SequenceEqual(File.ReadAllBytes(path)));
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) { }
+        Assert.Equal(ClientType.Write, Block(client, "second", true));
+        Assert.True(data.Concat(new byte[] { 1, 2 }).SequenceEqual(File.ReadAllBytes(path)));
+
+        Assert.Equal(ClientType.Write, Block(client, "partial", folder: new string('b', 40), bytes: data));
+        Assert.Equal(15, slots.CurrentCount);
+        client.Dispose();
+        await ((Task)typeof(TcpClientContainer).GetProperty("Completion", Private).GetValue(connection))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(16, slots.CurrentCount);
+        Assert.Empty(Directory.GetFiles(server.Root, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task BusyWriterCacheFallsBackWithoutWaitingAndDrainsAtShutdown()
+    {
+        await using var server = new TransferServer();
+        var slots = WriterSlots();
+        var data = new byte[65536];
+        var clients = new List<Client>();
+        try
+        {
+            for (int i = 0; i < 17; i++)
+            {
+                var client = server.Connect(out _);
+                clients.Add(client);
+                Assert.Equal(ClientType.Write, Block(client, "slot" + i, bytes: data));
+                Assert.Equal(Math.Max(0, 15 - i), slots.CurrentCount);
+            }
+            Assert.Equal(ClientType.Write, Block(clients[16], "slot16", true));
+            Assert.Equal(0, slots.CurrentCount);
+            await server.Stop();
+            Assert.Equal(16, slots.CurrentCount);
+            Assert.Empty(Directory.GetFiles(server.Root, "*.tmp", SearchOption.AllDirectories));
+            var path = server.Files.GetFullName(new string('a', 40), "docs");
+            Assert.True(data.Concat(new byte[] { 1, 2 }).SequenceEqual(File.ReadAllBytes(path)));
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
+    }
+
     [Fact]
     public async Task IdleUploadExpiresEvenWhenConnectionRemainsOpen()
     {
         await using var server = new TransferServer();
         using var client = server.Connect(out var owner, "TcpUploadIdleSeconds");
-        Assert.Equal(ClientType.Write, Block(client, "idle"));
+        Assert.Equal(ClientType.Write, Block(client, "idle", bytes: new byte[65536]));
+        Assert.Equal(15, WriterSlots().CurrentCount);
         var completion = (Task)typeof(TcpClientContainer).GetProperty("Completion", Private).GetValue(owner);
         await completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(16, WriterSlots().CurrentCount);
         Assert.Empty(Directory.GetFiles(server.Root, "*.tmp", SearchOption.AllDirectories));
     }
 

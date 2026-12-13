@@ -3,8 +3,9 @@
   <PropertyGroup>
     <TargetFrameworks>net6.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>Stanislav Batyrgareev</Authors>
-    <Version>9.0.28</Version>
+    <Version>10.0.21</Version>
     <AssemblyVersion></AssemblyVersion>
     <Description>FileStorage.Core is Hierarchical file storage</Description>
     <Copyright>Stanislav Batyrgareev</Copyright>
@@ -15,12 +16,16 @@
     <FileVersion></FileVersion>
     <PackageTags>file storage disk hierarchical bsa filestorage files stream store</PackageTags>
     <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
-    <PackageReleaseNotes>Bounded reuse of file handles for multipart TCP uploads.</PackageReleaseNotes>
+    <PackageReleaseNotes>Reuse comparison buffers when overwriting files of the same size.</PackageReleaseNotes>
     <Title>FileStorage</Title>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="FileStorage.Contracts.Impl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">

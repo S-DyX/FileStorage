@@ -160,6 +160,10 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				Auth();
 			}
 
+			// Обработчики событий и пользовательские конвертеры получают самостоятельный массив.
+			var sent = EventSentMessage;
+			if (sent != null || JsonConvert.DefaultSettings != null)
+				message?.WriteCommand?.MaterializeContent();
 			if (message?.Type == TcpMessageType.Write && message.WriteCommand?.Content?.Length <= TcpTransfer.ChunkSize)
 			{
 				lock (_clientSocket.Client)
@@ -168,7 +172,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 			else
 				Send(JsonConvert.SerializeObject(message));
-			EventSentMessage?.Invoke(message);
+			sent?.Invoke(message);
 		}
 
 		public void Send(string command)

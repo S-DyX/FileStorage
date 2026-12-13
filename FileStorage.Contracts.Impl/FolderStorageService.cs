@@ -13,6 +13,7 @@ namespace FileStorage.Contracts.Impl
 	public class FolderStorageService : IFolderStorageService
 	{
 
+		internal bool UsesBuiltInStorage => _fileStorageFactory is FolderStorageFactory;
 		private readonly IFolderStorageFactory _fileStorageFactory;
 		private readonly ICache<byte[]> _cache;
 		private readonly IFileStorageSettings _settings;

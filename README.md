@@ -1,6 +1,6 @@
 # FileStorage
 
-[Русская версия](README.ru.md)
+[Русская версия](https://github.com/S-DyX/FileStorage/blob/HEAD/README.ru.md)
 
 Hierarchical file storage for .NET: files are addressed by id and stored on disk in a balanced tree of
 folders (the leaves are files), so no directory grows to millions of entries. No database is needed:
@@ -85,7 +85,7 @@ sudo dnf install ./bsa-filestorage-<version>-1.x86_64.rpm   # RHEL, Rocky, Alma,
 systemctl status bsa-filestorage
 ```
 
-Building the packages and the file layout: [Install/README.md](Install/README.md) (in Russian).
+Building the packages and the file layout: [Install/README.md](https://github.com/S-DyX/FileStorage/blob/HEAD/Install/README.md) (in Russian).
 
 ### From source
 
@@ -127,7 +127,10 @@ These settings control concurrency. Total process memory also depends on command
 
 After OpenConnection, send all chunks of an upload on the same connection. Each connection supports up to
 32 unfinished uploads. If any one exceeds its idle timeout, the server closes the connection.
-On disconnect it removes unfinished parts created by that connection if their size and write time are unchanged.
+For new multipart uploads starting with at least 64 KiB, the server can keep one temporary file open
+per connection between chunks, up to 16 per process. Other uploads reopen the file for each chunk.
+On disconnect the server removes unfinished parts created by that connection. It checks the size and
+write time first unless an open handle on Windows already prevents writes and deletion.
 After a disconnect, restart the upload with a new SessionId.
 
 ### Compression (optional)
@@ -231,4 +234,4 @@ var token = storage.SaveAsHash(File.OpenRead("photo.jpg")); // id = SHA-1 of the
 
 ## License
 
-[BSD-2-Clause](LICENSE). Project page: http://bsasearch.ru/filestorage.html
+[BSD-2-Clause](https://github.com/S-DyX/FileStorage/blob/HEAD/LICENSE). Project page: http://bsasearch.ru/filestorage.html

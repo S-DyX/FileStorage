@@ -3,7 +3,8 @@
   <PropertyGroup>
     <TargetFrameworks>net6.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
-    <Version>9.0.34</Version>
+    <Version>9.0.36</Version>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>Stanislav Batyrgareev</Authors>
     <Description>Faster TCP uploads with 256 KiB chunks and direct UTF-8 Base64 encoding.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
@@ -16,6 +17,10 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>file storage rest client bsa filestorage</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

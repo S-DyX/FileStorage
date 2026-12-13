@@ -68,8 +68,8 @@ namespace FileStorage.Contracts.Impl.Connections
         {
             var stream = new MemoryStream(Math.Max(capacity, 16));
             stream.WriteByte((byte)'@');
-            stream.Write(new byte[4], 0, 4);
-            using (var writer = new StreamWriter(stream, Utf8NoBom, 16 * 1024, true))
+            stream.Position = 5;
+            using (var writer = new StreamWriter(stream, Utf8NoBom, capacity <= 1024 ? 256 : 16 * 1024, true))
             using (var jsonWriter = new JsonTextWriter(writer))
             {
                 JsonSerializer.CreateDefault().Serialize(jsonWriter, message);

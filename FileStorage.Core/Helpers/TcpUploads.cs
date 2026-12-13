@@ -17,7 +17,7 @@ namespace FileStorage.Core.Helpers
 		// Только один открытый файл на соединение и не более 16 на процесс.
 		// При занятости всех мест остаётся обычное открытие на каждый блок.
 		private static readonly SemaphoreSlim WriterSlots = new(16, 16);
-		private FileStream _writer;
+		private volatile FileStream _writer;
 
 		private void CloseWriter()
 		{
@@ -70,7 +70,7 @@ namespace FileStorage.Core.Helpers
 					throw new IOException("Too many unfinished uploads on this connection");
 
 				var part = pending ? session._pending[path] : default;
-				bool reuse = pending && session._writer != null && Paths.Equals(session._writer.Name, path);
+				bool reuse = pending && Paths.Equals(session._writer?.Name, path);
 				// На Windows FileShare.Read не допускает замены или записи до закрытия.
 				if (pending && (!reuse || !OperatingSystem.IsWindows()) && !part.Matches(path))
 				{
@@ -155,7 +155,7 @@ namespace FileStorage.Core.Helpers
 				{
 					try
 					{
-						bool held = _writer != null && Paths.Equals(_writer.Name, pair.Key);
+						bool held = Paths.Equals(_writer?.Name, pair.Key);
 						bool owned = pair.Value.Created && ((held && OperatingSystem.IsWindows()) || pair.Value.Matches(pair.Key));
 						if (held)
 							CloseWriter();
@@ -171,6 +171,19 @@ namespace FileStorage.Core.Helpers
 			}
 			_pending.Clear();
 			CloseWriter();
+		}
+
+		internal static void DeleteTemp(string temporary, IFileStorageVirtual files)
+		{
+			var path = Path.GetFullPath(temporary);
+			lock (Sync(path))
+			{
+				// Сохраняем запись о части до следующего блока, чтобы он
+				// не мог завершить отменённую загрузку без её начала.
+				if (Owners.TryGetValue(path, out var owner) && Paths.Equals(owner._writer?.Name, path))
+					owner.CloseWriter();
+				files.Delete(temporary);
+			}
 		}
 
 		internal static void DeleteExpired(string temporary, DateTime cutoff, IFileStorageVirtual files)

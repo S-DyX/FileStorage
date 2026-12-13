@@ -23,6 +23,13 @@ namespace FileStorage.Contracts.Impl.Connections
 		/// </summary>
 		private const long LargeContentSize = 1024 * 1024;
 
+		// Внешняя служба или фабрика вправе сохранить ссылку на массив после SaveById.
+		internal bool CanPoolWrites =>
+			(_fileStorageService == null || (_fileStorageService.GetType() == typeof(FileStorageService) &&
+				((FileStorageService)_fileStorageService).UsesBuiltInStorage)) &&
+			(_folderStorageService == null || (_folderStorageService.GetType() == typeof(FolderStorageService) &&
+				((FolderStorageService)_folderStorageService).UsesBuiltInStorage));
+
 		private readonly ITcpClientRegistry _tcpClientRegistry;
 		private readonly ILocalLogger _localLogger;
 		private readonly Encoding _encoding;

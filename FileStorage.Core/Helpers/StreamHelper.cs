@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Buffers;
 
 namespace FileStorage.Core.Helpers
 {
@@ -29,27 +30,46 @@ namespace FileStorage.Core.Helpers
 		/// </summary>
 		public static bool FilesAreEqual(string fileName1, string fileName2)
 		{
-			const int bufferSize = 81920;
-			using (var stream1 = new FileStream(fileName1, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize))
-			using (var stream2 = new FileStream(fileName2, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize))
+			const int blockSize = 64 * 1024;
+			using (var stream1 = new FileStream(fileName1, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
+			using (var stream2 = new FileStream(fileName2, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
 			{
 				if (stream1.Length != stream2.Length)
 					return false;
 
-				var buffer1 = new byte[bufferSize];
-				var buffer2 = new byte[bufferSize];
-				while (true)
+				// Один массив на обе половины. FileStream не буферизует данные повторно.
+				var buffer = ArrayPool<byte>.Shared.Rent(2 * blockSize);
+				try
 				{
-					var read1 = ReadFull(stream1, buffer1);
-					var read2 = ReadFull(stream2, buffer2);
-					if (read1 != read2)
-						return false;
-					if (read1 == 0)
-						return true;
-					if (!buffer1.AsSpan(0, read1).SequenceEqual(buffer2.AsSpan(0, read2)))
-						return false;
+					var first = buffer.AsSpan(0, blockSize);
+					var second = buffer.AsSpan(blockSize, blockSize);
+					while (true)
+					{
+						int count = Fill(stream1, first);
+						if (count != Fill(stream2, second) || !first[..count].SequenceEqual(second[..count]))
+							return false;
+						if (count == 0)
+							return true;
+					}
+				}
+				finally
+				{
+					ArrayPool<byte>.Shared.Return(buffer);
 				}
 			}
+		}
+
+		private static int Fill(FileStream stream, Span<byte> block)
+		{
+			int total = 0;
+			while (total < block.Length)
+			{
+				int read = stream.Read(block[total..]);
+				if (read == 0)
+					break;
+				total += read;
+			}
+			return total;
 		}
 
 		/// <summary>

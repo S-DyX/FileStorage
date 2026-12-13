@@ -66,12 +66,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 				int n = Math.Min(size, Block);
 				Fill(_buffer.AsSpan(0, n));
-				var message = size > Block ? ReadLarge(size - n, destination) : null;
+				// Даже один неполный блок может развернуться в большую строку UTF-16.
+				bool streamContent = size > Block || (destination != null && size >= 4096);
+				var message = streamContent ? ReadContent(n, size - n, destination) : null;
 				Fill(header.Slice(0, 1));
 				InFrame = false;
 				if (header[0] != '#')
 					return null;
-				return size > Block ? message : Deserialize(_buffer, n);
+				return streamContent ? message : Deserialize(_buffer, n);
 			}
 		}
 
@@ -104,15 +106,23 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			return -1;
 		}
 
-		private TcpCommonMessage ReadLarge(int remaining, TcpReadBuffer destination)
+		private TcpCommonMessage ReadContent(int prefix, int remaining, TcpReadBuffer destination)
 		{
 			using var metadata = new MemoryStream();
-			int start = FindContent(_buffer.AsSpan(0, Block));
+			int start = FindContent(_buffer.AsSpan(0, prefix));
 			if (start < 0)
-				return ReadRest(metadata, Block, remaining);
+				return ReadRest(metadata, prefix, remaining);
 
+			// В малом кадре сохраняем прежний разбор нестандартного Base64 через Json.NET.
+			if (remaining == 0)
+			{
+				var tail = _buffer.AsSpan(start, prefix - start);
+				int end = tail.IndexOf((byte)'"');
+				if (end < 0 || tail[..end].IndexOfAny((byte)' ', (byte)'\\') >= 0)
+					return Deserialize(_buffer, prefix);
+			}
 			metadata.Write(_buffer, 0, start);
-			int buffered = Block - start;
+			int buffered = prefix - start;
 			Buffer.BlockCopy(_buffer, start, _buffer, 0, buffered);
 			var blocks = new List<byte[]>();
 			Span<byte> quote = stackalloc byte[1];

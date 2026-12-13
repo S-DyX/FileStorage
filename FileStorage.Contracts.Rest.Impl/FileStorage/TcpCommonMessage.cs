@@ -76,6 +76,17 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
     public sealed class WriteMessage
     {
+        [Newtonsoft.Json.JsonIgnore]
+        internal int? BufferCount;
+
+        internal void MaterializeContent()
+        {
+            if (BufferCount is int count)
+            {
+                Content = new System.ReadOnlySpan<byte>(Content, 0, count).ToArray();
+                BufferCount = null;
+            }
+        }
         public string FileId { get; set; }
         public string FolderId { get; set; }
 

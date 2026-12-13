@@ -229,7 +229,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			var service = _messageProcessingService as MessageProcessingService;
 			bool reserved = false;
 			long? frameStart = null;
-			var reader = new TcpFrameReader();
+			var reader = new TcpFrameReader { PoolWrites = service?.CanPoolWrites == true };
 			try
 			{
 				while (IsRun())
@@ -276,6 +276,7 @@ namespace FileStorage.Contracts.Impl.Connections
 							finally { _limits.Operations.Release(); }
 						}
 					}
+					reader.ReleasePayload();
 					if (reserved && !reader.NeedsLargeBuffer)
 					{
 						_limits.LargeFrames.Release();
@@ -291,6 +292,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 			finally
 			{
+				reader.ReleasePayload();
 				reader.ReleaseBuffer();
 				if (reserved)
 					_limits.LargeFrames.Release();

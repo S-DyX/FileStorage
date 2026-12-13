@@ -76,10 +76,51 @@ namespace FileStorage.Contracts.Impl.Connections
 		internal List<string> ParseText(int count) =>
 			Parse(count, static (buffer, offset, length) => Encoding.UTF8.GetString(buffer, offset, length), pool: true);
 
-		internal List<(string Json, byte[] Content)> ParseReceived(int count) =>
-			Parse(count, ParseRequest, pool: true);
+		// Один заём на пачку. Массив остаётся у обработчика до отправки всех ответов.
+		private static readonly ArrayPool<byte> Payloads = ArrayPool<byte>.Create(256 * 1024, 16);
+		private byte[] _payload;
+		internal bool PoolWrites { get; set; }
 
-		private static (string Json, byte[] Content) ParseRequest(byte[] buffer, int offset, int length)
+		internal void ReleasePayload()
+		{
+			if (_payload == null)
+				return;
+			Payloads.Return(_payload);
+			_payload = null;
+		}
+
+		private bool TryDecode(ref Utf8JsonReader reader, out byte[] bytes)
+		{
+			var value = reader.ValueSpan;
+			if (PoolWrites && _payload == null && value.Length >= 4096 && value.Length <= Base64.GetMaxEncodedToUtf8Length(256 * 1024) &&
+				value.Length % 4 == 0)
+			{
+				int length = value.Length / 4 * 3;
+				if (value[^1] == '=') length--;
+				if (value[^2] == '=') length--;
+				// Контракт Content требует точной длины, включая последний блок.
+				if (System.Numerics.BitOperations.IsPow2(length))
+				{
+					_payload = Payloads.Rent(length);
+					if (_payload.Length == length &&
+						Base64.DecodeFromUtf8(value, _payload, out int used, out int written) == OperationStatus.Done &&
+						used == value.Length && written == length)
+					{
+						bytes = _payload;
+						return true;
+					}
+					ReleasePayload();
+				}
+			}
+			return reader.TryGetBytesFromBase64(out bytes);
+		}
+
+		private Func<byte[], int, int, (string Json, byte[] Content)> _parseRequest;
+
+		internal List<(string Json, byte[] Content)> ParseReceived(int count) =>
+			Parse(count, _parseRequest ??= ParseRequest, pool: true);
+
+		private (string Json, byte[] Content) ParseRequest(byte[] buffer, int offset, int length)
 		{
 			// Для обычного Write декодируем только Content, остальное по-прежнему
 			// разбирает Json.NET. Не меняем кадр до успешного разбора Base64.
@@ -112,19 +153,6 @@ namespace FileStorage.Contracts.Impl.Connections
 				catch (JsonException) { /* Сохраняем обработку ошибок в MapData. */ }
 			}
 			return (Encoding.UTF8.GetString(body), null);
-		}
-
-		private static bool TryDecode(ref Utf8JsonReader reader, out byte[] bytes)
-		{
-			var text = reader.ValueSpan;
-			if (text.IsEmpty || text.Length % 4 != 0 || text.IndexOf((byte)'\\') >= 0)
-				return reader.TryGetBytesFromBase64(out bytes);
-
-			// Для обычного блока размер известен с учётом завершающих знаков '='.
-			int length = text.Length / 4 * 3 - (text[^1] == '=' ? 1 : 0) - (text[^2] == '=' ? 1 : 0);
-			bytes = GC.AllocateUninitializedArray<byte>(length);
-			return Base64.DecodeFromUtf8(text, bytes, out int used, out int written) == OperationStatus.Done
-				&& used == text.Length && written == length;
 		}
 
 		private List<T> Parse<T>(int count, Func<byte[], int, int, T> parse, bool pool = false)

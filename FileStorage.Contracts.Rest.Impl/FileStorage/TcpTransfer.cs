@@ -43,8 +43,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 					}
 					// Один байт опережения определяет IsClose без второго полного блока.
 					bool close = count < ChunkSize || input.Read(lookahead, 0, 1) == 0;
-					var chunk = count == buffer.Length ? buffer : buffer.AsSpan(0, count).ToArray();
-					SendChunk(client, file, folder, storage, session, chunk, close);
+					SendChunk(client, file, folder, storage, session, buffer, close, count);
 					if (close)
 						return;
 					buffer[0] = lookahead[0];
@@ -92,7 +91,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		}
 
 		private static void SendChunk(CommandTcpSocketClient client, string file, string folder,
-			string storage, string session, byte[] bytes, bool close)
+			string storage, string session, byte[] bytes, bool close, int? count = null)
 		{
 			var request = new TcpCommonMessage
 			{
@@ -101,7 +100,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				WriteCommand = new WriteMessage
 				{
 					FileId = file, FolderId = folder, StorageName = storage, SessionId = session,
-					Content = bytes, IsClose = close
+					Content = bytes, BufferCount = count, IsClose = close
 				}
 			};
 			TcpResponse.EnsureOk(client.SendReceive(request), "write");
@@ -113,11 +112,13 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			private readonly MemoryStream _frame;
 			private readonly byte[] _buffer;
+			private readonly WriteMessage _write;
 
-			internal UploadWriter(StreamWriter writer, MemoryStream frame, byte[] buffer) : base(writer)
+			internal UploadWriter(StreamWriter writer, MemoryStream frame, byte[] buffer, WriteMessage write) : base(writer)
 			{
 				_frame = frame;
 				_buffer = buffer;
+				_write = write;
 			}
 
 			public override void WriteValue(byte[] value)
@@ -128,10 +129,11 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 					return;
 				}
 
+				int count = ReferenceEquals(value, _write.Content) ? _write.BufferCount ?? value.Length : value.Length;
 				base.WriteValue(Array.Empty<byte>());
 				Flush();
 				int start = (int)_frame.Position - 1;
-				if (Base64.EncodeToUtf8(value, _buffer.AsSpan(start), out _, out int written) != OperationStatus.Done)
+				if (Base64.EncodeToUtf8(value.AsSpan(0, count), _buffer.AsSpan(start), out _, out int written) != OperationStatus.Done)
 					throw new NotSupportedException("TCP frame buffer full");
 				_frame.Position = start + written;
 				_frame.WriteByte((byte)'"');
@@ -141,7 +143,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		// Отправляем только заполненную часть.
 		internal static void SendFrame(Stream output, TcpCommonMessage request)
 		{
-			var buffer = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.Content.Length) + 2048);
+			var buffer = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.BufferCount ?? request.WriteCommand.Content.Length) + 2048);
 			try
 			{
 				int length;
@@ -149,8 +151,8 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				{
 					using var frame = new MemoryStream(buffer);
 					frame.Position = 5;
-					using (var text = new StreamWriter(frame, Utf8, 1024, true))
-					using (var json = new UploadWriter(text, frame, buffer))
+					using (var text = new StreamWriter(frame, Utf8, 256, true))
+					using (var json = new UploadWriter(text, frame, buffer, request.WriteCommand))
 						JsonSerializer.CreateDefault().Serialize(json, request);
 					frame.WriteByte((byte)'#');
 					length = (int)frame.Position;
@@ -158,6 +160,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				catch (NotSupportedException)
 				{
 					// Нетипично длинные метаданные не помещаются в фиксированный буфер.
+					request.WriteCommand.MaterializeContent();
 					var fallback = Utf8.GetBytes(JsonConvert.SerializeObject(request)).AddHeader();
 					output.Write(fallback, 0, fallback.Length);
 					return;

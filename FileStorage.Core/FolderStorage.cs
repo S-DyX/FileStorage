@@ -369,7 +369,7 @@ namespace FileStorage.Core
 			var tempFiles = Directory.GetFiles(directory, Path.GetFileName(fileName) + "_*.tmp", SearchOption.TopDirectoryOnly);
 			foreach (var tempFile in tempFiles)
 			{
-				_fileStorageVirtual.Delete(tempFile);
+				TcpUploads.DeleteTemp(tempFile, _fileStorageVirtual);
 			}
 			return tempFiles.Length > 0;
 		}

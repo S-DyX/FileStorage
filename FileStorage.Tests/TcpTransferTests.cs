@@ -61,6 +61,57 @@ public partial class ResourceTests
     }
 
     [Fact]
+    public void UploadFrameUsesOnlyValidPrefixEvenOnMetadataFallback()
+    {
+        var send = typeof(Client.TcpFileStorageService).Assembly.GetType("FileStorage.Contracts.Rest.Impl.FileStorage.TcpTransfer")
+            .GetMethod("SendFrame", BindingFlags.Static | BindingFlags.NonPublic);
+        var count = typeof(Client.WriteMessage).GetField("BufferCount", Private);
+        var buffer = new byte[262144];
+        new Random(7).NextBytes(buffer);
+        foreach (int length in new[] { 0, 1, 2, 4096, 65535, 262143 })
+        {
+            var write = new Client.WriteMessage { Content = buffer[..length], IsClose = true,
+                StorageName = length == 2 ? new string('я', 80000) : "docs" };
+            var request = new Client.TcpCommonMessage { Type = Client.TcpMessageType.Write, WriteCommand = write };
+            var expected = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(request)).AddHeader();
+            write.Content = buffer;
+            count.SetValue(write, length);
+            using var output = new MemoryStream();
+            send.Invoke(null, new object[] { output, request });
+            Assert.True(expected.SequenceEqual(output.ToArray()));
+        }
+    }
+
+    [Fact]
+    public void ComparisonChecksTheLastPartialBlockAndLength()
+    {
+        var first = Path.GetTempFileName();
+        var second = Path.GetTempFileName();
+        try
+        {
+            foreach (int length in new[] { 0, 1, 65535, 65536, 65537, 131075 })
+            {
+                var data = new byte[length];
+                new Random(length).NextBytes(data);
+                File.WriteAllBytes(first, data);
+                File.WriteAllBytes(second, data);
+                Assert.True(Core.Helpers.StreamHelper.FilesAreEqual(first, second));
+                File.WriteAllBytes(second, new byte[length + 1]);
+                Assert.False(Core.Helpers.StreamHelper.FilesAreEqual(first, second));
+                if (length == 0) continue;
+                data[^1] ^= 1;
+                File.WriteAllBytes(second, data);
+                Assert.False(Core.Helpers.StreamHelper.FilesAreEqual(first, second));
+            }
+        }
+        finally
+        {
+            File.Delete(first);
+            File.Delete(second);
+        }
+    }
+
+    [Fact]
     public void DirectReceivePreservesNextFrameAndReleasesLargeBuffers()
     {
         var reader = new TcpFrameReader();
@@ -70,6 +121,9 @@ public partial class ResourceTests
             .CreateDelegate<Func<int, List<(string Json, byte[] Content)>>>(reader);
         var release = type.GetMethod("ReleaseBuffer", Private).CreateDelegate<Action>(reader);
         var poolMarker = type.GetField("_smallBuffer", Private);
+        type.GetProperty("PoolWrites", Private).SetValue(reader, true);
+        var payloadField = type.GetField("_payload", Private);
+        var returnPayload = type.GetMethod("ReleasePayload", Private).CreateDelegate<Action>(reader);
         var data = new byte[262144];
         new Random(9).NextBytes(data);
         byte[] Frame(byte[] content) => Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new TcpCommonMessage
@@ -78,7 +132,7 @@ public partial class ResourceTests
             WriteCommand = new WriteMessage { Content = content, FileId = "test" }
         })).AddHeader();
 
-        foreach (var payload in new[] { data, new byte[65536], new byte[600000] })
+        foreach (var payload in new[] { data, new byte[65536], new byte[65535], new byte[600000] })
         {
             byte[] frame = Frame(payload);
             byte[] next = Encoding.UTF8.GetBytes("{\"RequestId\":\"next\"}").AddHeader();
@@ -96,6 +150,11 @@ public partial class ResourceTests
             }
             Assert.Equal(2, results.Count);
             Assert.True(payload.SequenceEqual(results[0].Content));
+            if (payload.Length is 65536 or 262144) Assert.Same(results[0].Content, payloadField.GetValue(reader));
+            else Assert.Null(payloadField.GetValue(reader));
+            returnPayload();
+            returnPayload();
+            Assert.Null(payloadField.GetValue(reader));
             Assert.Equal("next", JsonConvert.DeserializeObject<TcpCommonMessage>(results[1].Json).RequestId);
             Assert.Null(poolMarker.GetValue(reader));
         }
@@ -135,7 +194,7 @@ public partial class ResourceTests
                 { Address = "127.0.0.1", Port = ((IPEndPoint)listener.LocalEndpoint).Port };
             using var files = new Client.TcpFileStorageService(endpoint);
             using var dirs = new Client.TcpFolderStorageService(endpoint);
-            foreach (int size in new[] { 0, 1, 65535, 65536, 65537, 131072, 262143, 262144, 262145, 524288, 1048583 })
+            foreach (int size in new[] { 0, 1, 4095, 8192, 32768, 49000, 65535, 65536, 65537, 131072, 262143, 262144, 262145, 524288, 1048583 })
             {
                 var data = new byte[size];
                 new Random(size).NextBytes(data);
@@ -171,10 +230,14 @@ public partial class ResourceTests
                 var socket = (Client.CommandTcpSocketClient)typeof(Client.TcpFileStorageService)
                     .GetField("_client", Private).GetValue(peer);
                 var chunks = new List<(int Size, bool Close)>();
+                var observed = new List<byte[]>();
                 socket.EventSentMessage += message =>
                 {
                     if (message.WriteCommand is { } write)
+                    {
                         chunks.Add((write.Content.Length, write.IsClose));
+                        observed.Add(write.Content);
+                    }
                 };
                 var data = new byte[1024 * 1024 + index];
                 new Random(index).NextBytes(data);
@@ -182,6 +245,7 @@ public partial class ResourceTests
                 using var source = new MemoryStream(data);
                 peer.SaveBytes(id, "docs", source, "parallel");
                 Assert.Equal(index == 0 ? 4 : 5, chunks.Count);
+                Assert.True(data.SequenceEqual(observed.SelectMany(bytes => bytes)));
                 Assert.All(chunks.SkipLast(1), chunk => Assert.Equal((262144, false), chunk));
                 Assert.Equal((index == 0 ? 262144 : index, true), chunks.Last());
                 using var output = new BoundedSink();

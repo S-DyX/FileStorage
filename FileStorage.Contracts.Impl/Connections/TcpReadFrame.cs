@@ -44,7 +44,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			frame.WriteByte((byte)'@');
 			frame.Position = 5;
 			int split;
-			using (var text = new StreamWriter(frame, Utf8, 1024, true))
+			using (var text = new StreamWriter(frame, Utf8, 256, true))
 			using (var json = new HeaderWriter(text, frame))
 			{
 				JsonSerializer.CreateDefault().Serialize(json, reply);
