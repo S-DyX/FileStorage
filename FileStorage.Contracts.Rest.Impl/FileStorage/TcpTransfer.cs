@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using System;
 using System.Buffers;
+using System.Buffers.Text;
 using System.IO;
 using System.Text;
 
@@ -8,7 +9,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 {
 	internal static class TcpTransfer
 	{
-		private const int ChunkSize = 64 * 1024;
+		internal const int ChunkSize = 256 * 1024;
 		private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
 		internal static void Upload(CommandTcpSocketClient client, string file, string folder,
@@ -30,6 +31,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			try
 			{
 				int count = 0;
+				var lookahead = new byte[1];
 				while (true)
 				{
 					while (count < ChunkSize)
@@ -40,18 +42,52 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 						count += n;
 					}
 					// Один байт опережения определяет IsClose без второго полного блока.
-					int next = count == ChunkSize ? input.ReadByte() : -1;
+					bool close = count < ChunkSize || input.Read(lookahead, 0, 1) == 0;
 					var chunk = count == buffer.Length ? buffer : buffer.AsSpan(0, count).ToArray();
-					SendChunk(client, file, folder, storage, session, chunk, next < 0);
-					if (next < 0)
+					SendChunk(client, file, folder, storage, session, chunk, close);
+					if (close)
 						return;
-					buffer[0] = (byte)next;
+					buffer[0] = lookahead[0];
 					count = 1;
 				}
 			}
 			finally
 			{
 				ArrayPool<byte>.Shared.Return(buffer);
+			}
+		}
+
+		internal static ReadMessage Read(CommandTcpSocketClient client, string file, string folder,
+			string storage, long offset, long size, TcpReadBuffer destination = null)
+		{
+			var reply = client.SendReceive(new TcpCommonMessage
+			{
+				RequestId = Guid.NewGuid().ToString(),
+				Type = TcpMessageType.Read,
+				ReadCommand = new ReadMessage
+				{
+					FileId = file, FolderId = folder, StorageName = storage, Offset = offset, Length = size
+				}
+			}, destination);
+			return TcpResponse.IsOk(reply) ? reply.ReadCommand : null;
+		}
+
+		internal static void Download(CommandTcpSocketClient client, string file, string folder,
+			string storage, long length, Stream output)
+		{
+			long offset = 0;
+			while (offset < length)
+			{
+				using var buffer = new TcpReadBuffer();
+				var read = Read(client, file, folder, storage, offset,
+					Math.Min(TcpResponse.ReadChunkSize, length - offset), buffer);
+				if (read?.Content == null)
+					return;
+				// Старый сервер возвращает файл целиком. Пропускаем уже записанное.
+				int written = buffer.CopyTo(output, read.Content, read.IsPartial ? 0 : offset);
+				if (!read.IsPartial || written == 0)
+					return;
+				offset += written;
 			}
 		}
 
@@ -71,10 +107,41 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			TcpResponse.EnsureOk(client.SendReceive(request), "write");
 		}
 
-		// Json.NET пишет Base64 сразу в UTF-8 кадр. Отправляем только заполненную часть.
+		// Json.NET отвечает за метаданные и экранирование. Base64 кодируем сразу
+		// в свободную часть кадра без преобразования в UTF-16.
+		private sealed class UploadWriter : JsonTextWriter
+		{
+			private readonly MemoryStream _frame;
+			private readonly byte[] _buffer;
+
+			internal UploadWriter(StreamWriter writer, MemoryStream frame, byte[] buffer) : base(writer)
+			{
+				_frame = frame;
+				_buffer = buffer;
+			}
+
+			public override void WriteValue(byte[] value)
+			{
+				if (value == null || value.Length == 0)
+				{
+					base.WriteValue(value);
+					return;
+				}
+
+				base.WriteValue(Array.Empty<byte>());
+				Flush();
+				int start = (int)_frame.Position - 1;
+				if (Base64.EncodeToUtf8(value, _buffer.AsSpan(start), out _, out int written) != OperationStatus.Done)
+					throw new NotSupportedException("TCP frame buffer full");
+				_frame.Position = start + written;
+				_frame.WriteByte((byte)'"');
+			}
+		}
+
+		// Отправляем только заполненную часть.
 		internal static void SendFrame(Stream output, TcpCommonMessage request)
 		{
-			var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+			var buffer = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.Content.Length) + 2048);
 			try
 			{
 				int length;
@@ -83,7 +150,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 					using var frame = new MemoryStream(buffer);
 					frame.Position = 5;
 					using (var text = new StreamWriter(frame, Utf8, 1024, true))
-					using (var json = new JsonTextWriter(text))
+					using (var json = new UploadWriter(text, frame, buffer))
 						JsonSerializer.CreateDefault().Serialize(json, request);
 					frame.WriteByte((byte)'#');
 					length = (int)frame.Position;

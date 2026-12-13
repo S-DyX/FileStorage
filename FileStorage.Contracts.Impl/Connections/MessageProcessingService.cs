@@ -18,7 +18,7 @@ namespace FileStorage.Contracts.Impl.Connections
 
 		/// <summary>
 		/// Чтения и записи с содержимым больше этого размера пишутся в журнал с адресом клиента.
-		/// Текущий клиент читает частями по 1 МБ и пишет по 64 КБ, так что в журнал попадают
+		/// Текущий клиент читает частями по 1 МБ и пишет до 256 КиБ за раз, так что в журнал попадают
 		/// в основном старые клиенты, передающие файл целиком.
 		/// </summary>
 		private const long LargeContentSize = 1024 * 1024;
@@ -62,7 +62,12 @@ namespace FileStorage.Contracts.Impl.Connections
 		/// Обрабатывает все команды пачки. Раньше обрабатывалась только первая, остальные терялись.
 		/// Возвращает первый непустой ответ; если его нет, а при обработке была ошибка, — ответ с ошибкой.
 		/// </summary>
-		public ProcessingResponse Process(IReadOnlyList<string> commands, IWebSocketContainer from)
+		public ProcessingResponse Process(IReadOnlyList<string> commands, IWebSocketContainer from) =>
+			ProcessBatch(commands, from, false);
+
+		internal ProcessingResponse Handshake(byte[] frame) => ProcessBatch(frame.GetCommands(), null, true);
+
+		private ProcessingResponse ProcessBatch(IReadOnlyList<string> commands, IWebSocketContainer from, bool handshake)
 		{
 			ProcessingResponse response = null;
 			TcpCommonMessage error = null;
@@ -81,6 +86,9 @@ namespace FileStorage.Contracts.Impl.Connections
 						response ??= new ProcessingResponse { Id = message.RequestId, Type = message.Type, Status = ResponseStatus.Ok };
 						continue;
 					}
+					// До регистрации соединения нет владельца загрузки и лимита операций.
+					if (handshake)
+						throw new InvalidDataException("Expected OpenConnection");
 					var reply = ProcessSingleCommand(from, message);
 					if (reply != null)
 						from.Broadcast(reply);
@@ -102,16 +110,29 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 
 		// Сетевой цикл отправляет ответ до чтения следующей команды.
-		internal TcpCommonMessage ProcessCommand((string Json, byte[] Content) command, IWebSocketContainer from, out Stream content, out int count)
+		internal TcpCommonMessage ParseCommand((string Json, byte[] Content) command, out TcpCommonMessage error)
+		{
+			try
+			{
+				var message = MapData(command.Json);
+				if (command.Content != null && message.WriteCommand != null)
+					message.WriteCommand.Content = command.Content;
+				error = null;
+				return message;
+			}
+			catch (Exception ex)
+			{
+				error = CommandError(null, ex);
+				return null;
+			}
+		}
+
+		internal TcpCommonMessage ProcessCommand(TcpCommonMessage message, IWebSocketContainer from, out Stream content, out int count)
 		{
 			content = null;
 			count = 0;
-			TcpCommonMessage message = null;
 			try
 			{
-				message = MapData(command.Json);
-				if (command.Content != null && message.WriteCommand != null)
-					message.WriteCommand.Content = command.Content;
 				var read = message.ReadCommand;
 				if (message.Type != TcpMessageType.Read || read == null ||
 					(string.IsNullOrEmpty(read.FolderId) && string.IsNullOrEmpty(read.FileId)))
@@ -326,6 +347,7 @@ namespace FileStorage.Contracts.Impl.Connections
 					{
 						_folderStorageService.SaveById(new FileBatchRequest()
 						{
+							Uploads = (@from as TcpClientContainer)?.Uploads,
 							StorageName = messageWriteCommand.StorageName,
 							FolderId = messageWriteCommand.FolderId,
 							SessionId = messageWriteCommand.SessionId,
@@ -340,6 +362,7 @@ namespace FileStorage.Contracts.Impl.Connections
 					{
 						_fileStorageService.SaveById(new FileBatchRequest()
 						{
+							Uploads = (@from as TcpClientContainer)?.Uploads,
 							StorageName = messageWriteCommand.StorageName,
 							FolderId = messageWriteCommand.FolderId,
 							SessionId = messageWriteCommand.SessionId,

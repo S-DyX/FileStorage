@@ -1,5 +1,6 @@
 ﻿using FileStorage.Core.Interfaces;
-using System.Buffers;
+using FileStorage.Core.Helpers;
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -164,6 +165,27 @@ namespace FileStorage.Contracts.Impl.Connections
 		private readonly NetworkStream _stream;
 		private readonly IMessageProcessingService _messageProcessingService;
 		private int _state;
+		private readonly CancellationTokenSource _stop = new();
+		private readonly TcpWorkLimits _limits;
+		private TcpUploads _uploads;
+		internal TcpUploads Uploads => _uploads ??= new TcpUploads();
+
+		private long _deadline = long.MaxValue;
+
+		private void ArmDeadline(long? frameStart = null)
+		{
+			long now = Environment.TickCount64;
+			long deadline = frameStart.HasValue ? frameStart.Value + (long)_limits.TransferTimeout.TotalMilliseconds : long.MaxValue;
+			if (_uploads?.OldestUpdate is long last)
+				deadline = Math.Min(deadline, last + (long)_limits.UploadIdle.TotalMilliseconds);
+			if (deadline <= now)
+				throw new TimeoutException("TCP transfer or unfinished upload timed out");
+			if (_deadline != deadline)
+			{
+				_stop.CancelAfter(deadline == long.MaxValue ? Timeout.Infinite : (int)(deadline - now));
+				_deadline = deadline;
+			}
+		}
 		private const int Running = 1;
 		private const int Stopped = 2;
 
@@ -183,6 +205,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			CallPerSecond = callPerSecond;
 			_stream = stream;
 			_messageProcessingService = messageProcessingService;
+			_limits = TcpWorkLimits.For(messageProcessingService);
 			_localLogger = localLogger;
 			Obj = obj;
 			Client = client;
@@ -203,35 +226,61 @@ namespace FileStorage.Contracts.Impl.Connections
 		{
 			// Start вызывается под блокировкой реестра. Данные могут быть уже в сокете.
 			await Task.Yield();
-			var buffer = ArrayPool<byte>.Shared.Rent(8192);
+			var service = _messageProcessingService as MessageProcessingService;
+			bool reserved = false;
+			long? frameStart = null;
+			var reader = new TcpFrameReader();
 			try
 			{
-				var reader = new TcpFrameReader();
 				while (IsRun())
 				{
-					int received = await _stream.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
-					if (received == 0 || !IsRun())
+					if (reader.NeedsLargeBuffer && !reserved)
+					{
+						ArmDeadline(Environment.TickCount64);
+						await _limits.LargeFrames.WaitAsync(_stop.Token).ConfigureAwait(false);
+						reserved = true;
+						frameStart = Environment.TickCount64;
+					}
+					ArmDeadline(frameStart);
+					int received = await _stream.ReadAsync(reader.ReceiveBuffer(), _stop.Token).ConfigureAwait(false);
+					if (received == 0 || !IsRun() || _stop.IsCancellationRequested)
 						break;
 
-					if (_messageProcessingService is MessageProcessingService service)
+					if (service != null)
 					{
-						var commands = reader.AppendRequests(buffer, received);
+						var commands = reader.ParseReceived(received);
+						if (commands.Count > 0 && reserved)
+							frameStart = Environment.TickCount64;
 						foreach (var command in commands)
 						{
-							if (!IsRun())
+							if (!IsRun() || _stop.IsCancellationRequested)
 								return;
-							await ReplyAsync(service, command).ConfigureAwait(false);
+							if (!string.IsNullOrWhiteSpace(command.Json))
+								await ReplyAsync(service, command).ConfigureAwait(false);
 						}
 					}
 					else
 					{
 						// Сторонние реализации сохраняют прежний контракт обработки пачки.
-						var commands = reader.Append(buffer, received);
-						if (commands.Count == 0)
-							continue;
-						var response = _messageProcessingService.Process(commands, this);
-						if (response?.Bytes != null)
-							await _stream.WriteAsync(response.Bytes.AddHeader()).ConfigureAwait(false);
+						var commands = reader.ParseText(received);
+						if (commands.Count != 0)
+						{
+							ArmDeadline(Environment.TickCount64);
+							await _limits.Operations.WaitAsync(_stop.Token).ConfigureAwait(false);
+							try
+							{
+								var response = _messageProcessingService.Process(commands, this);
+								if (response?.Bytes != null)
+									await _stream.WriteAsync(response.Bytes.AddHeader(), _stop.Token).ConfigureAwait(false);
+							}
+							finally { _limits.Operations.Release(); }
+						}
+					}
+					if (reserved && !reader.NeedsLargeBuffer)
+					{
+						_limits.LargeFrames.Release();
+						reserved = false;
+						frameStart = null;
 					}
 				}
 			}
@@ -242,24 +291,45 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 			finally
 			{
-				ArrayPool<byte>.Shared.Return(buffer);
-				Stop();
+				reader.ReleaseBuffer();
+				if (reserved)
+					_limits.LargeFrames.Release();
+				try { _uploads?.Abort(_localLogger); }
+				finally { Stop(); }
 			}
 		}
 
 		private async ValueTask ReplyAsync(MessageProcessingService service, (string Json, byte[] Content) command)
 		{
-			var reply = service.ProcessCommand(command, this, out var content, out var count);
-			using var input = content;
-			if (reply == null)
-				return;
-			if (count > 0)
+			ArmDeadline(Environment.TickCount64);
+			var message = service.ParseCommand(command, out var reply);
+			bool heavy = message?.Type is TcpMessageType.Read or TcpMessageType.Write or TcpMessageType.Move
+				or TcpMessageType.Delete or TcpMessageType.GetCount;
+			if (heavy)
+				await _limits.Operations.WaitAsync(_stop.Token).ConfigureAwait(false);
+			try
 			{
-				await TcpReadFrame.WriteAsync(_stream, reply, input, count).ConfigureAwait(false);
-				return;
+				Stream content = null;
+				int count = 0;
+				if (message != null)
+					reply = service.ProcessCommand(message, this, out content, out count);
+				using var input = content;
+				if (reply == null)
+					return;
+				ArmDeadline(Environment.TickCount64);
+				if (count > 0)
+					await TcpReadFrame.SendAsync(_stream, reply, input, count, _stop.Token).ConfigureAwait(false);
+				else
+				{
+					using var frame = SocketExt.SerializeFrame(reply, EstimateFrameSize(reply));
+					await _stream.WriteAsync(frame.GetBuffer().AsMemory(0, (int)frame.Length), _stop.Token).ConfigureAwait(false);
+				}
 			}
-			using var frame = SocketExt.SerializeFrame(reply, EstimateFrameSize(reply));
-			await _stream.WriteAsync(frame.GetBuffer().AsMemory(0, (int)frame.Length)).ConfigureAwait(false);
+			finally
+			{
+				if (heavy)
+					_limits.Operations.Release();
+			}
 		}
 
 		public override void Stop()
@@ -268,6 +338,7 @@ namespace FileStorage.Contracts.Impl.Connections
 				return;
 			try
 			{
+				_stop.Cancel();
 				// Закрытие сокета прерывает и ReadAsync, и ожидающую запись.
 				_stream?.Dispose();
 				Client?.Dispose();

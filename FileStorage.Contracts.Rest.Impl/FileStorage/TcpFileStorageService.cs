@@ -75,26 +75,8 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 		public void WriteToStream(string fileId, string storageName, Stream stream)
 		{
-			long offset = 0;
-			var totalLen = GetSize(fileId, storageName);
-			while (offset < totalLen)
-			{
-				var size = Math.Min(TcpResponse.ReadChunkSize, totalLen - offset);
-				var read = SendRead(fileId, offset, size, storageName);
-				if (read?.Content == null)
-					return;
-				if (!read.IsPartial)
-				{
-					// старый сервер возвращает файл целиком — дописываем остаток и заканчиваем
-					if (offset < read.Content.Length)
-						stream.Write(read.Content, (int)offset, read.Content.Length - (int)offset);
-					return;
-				}
-				if (read.Content.Length == 0)
-					return;
-				stream.Write(read.Content, 0, read.Content.Length);
-				offset += read.Content.Length;
-			}
+			TcpTransfer.Download(_client, fileId, null, storageName,
+				GetSize(fileId, storageName), stream);
 		}
 
 
@@ -222,30 +204,10 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			// раньше метод не был реализован (NotImplementedException)
 			if (size <= 0)
 				return null;
-			var read = SendRead(fileId, offset, size, storageName);
+			var read = TcpTransfer.Read(_client, fileId, null, storageName, offset, size);
 			return TcpResponse.GetRange(read, offset, size);
 		}
 
-		/// <summary>
-		/// Команда Read по внутреннему id: просит у сервера только часть файла (Offset/Length)
-		/// </summary>
-		private ReadMessage SendRead(string fileId, long offset, long size, string storageName)
-		{
-			var tcpCommonMessage = new TcpCommonMessage()
-			{
-				RequestId = Guid.NewGuid().ToString(),
-				Type = TcpMessageType.Read,
-				ReadCommand = new ReadMessage()
-				{
-					FileId = fileId,
-					StorageName = storageName,
-					Offset = offset,
-					Length = size
-				}
-			};
-			var data = _client.SendReceive(tcpCommonMessage);
-			return TcpResponse.IsOk(data) ? data.ReadCommand : null;
-		}
 		/// <summary>
 		/// Save stream to FS
 		/// </summary> 

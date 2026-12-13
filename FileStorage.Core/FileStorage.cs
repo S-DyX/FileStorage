@@ -181,32 +181,9 @@ namespace FileStorage.Core
 		{
 			var fileName = GetFullFileName(request.Id, true);
 			var fileInfo = new FileInfo(fileName);
-			//if (fileInfo.Directory.Exists)
-			{
-				var tempFileName = GetTempFileName(fileName, request.SessionId);
-				try
-				{
-					// запрос может только закрывать файл, без данных
-					var bytes = request.Bytes ?? Array.Empty<byte>();
-					using (var outstream = StreamHelper.OpenAppend(tempFileName))
-					{
-						outstream.Write(bytes, (int)0, bytes.Length);
-						outstream.Close();
-					}
-					if (request.Close)
-					{
-						MoveFile(fileName, tempFileName, fileInfo);
-					}
-				}
-				catch
-				{
-					if (_fileStorageVirtual.Exists(tempFileName))
-					{
-						_fileStorageVirtual.Delete(tempFileName);
-					}
-					throw;
-				}
-			}
+			var tempFileName = GetTempFileName(fileName, request.SessionId);
+			TcpUploads.Append(tempFileName, request, _fileStorageVirtual,
+				() => MoveFile(fileName, tempFileName, fileInfo));
 		}
 
 		/// <summary>
@@ -567,6 +544,11 @@ namespace FileStorage.Core
 					continue;
 				try
 				{
+					if (file.EndsWith(".tmp", PathComparison))
+					{
+						TcpUploads.DeleteExpired(file, date, _fileStorageVirtual);
+						continue;
+					}
 					var length = fileInfo.Length;
 					_fileStorageVirtual.Delete(file);
 					// об удалении файлов хранилища пишем в журнал, чтобы его увидела синхронизация

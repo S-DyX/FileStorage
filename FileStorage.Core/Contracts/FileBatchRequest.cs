@@ -10,6 +10,7 @@ namespace FileStorage.Contracts
 	[DataContract(Namespace = NamespaceVer001.Message)]
 	public class FileBatchRequest
 	{
+        internal global::FileStorage.Core.Helpers.TcpUploads Uploads { get; set; }
 		[DataMember]
 		public string Id { get; set; }
 

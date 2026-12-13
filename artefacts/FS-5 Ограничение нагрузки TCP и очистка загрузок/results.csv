@@ -1,0 +1,12 @@
+version,scenario,clients,phase,managed_heap_bytes,process_threads,shutdown_ms
+FS-4,partial,0,start,728880,12,
+FS-4,partial,256,idle,3899296,19,
+FS-4,partial,256,partial,138150528,33,10
+FS-5,partial,0,start,730840,12,
+FS-5,partial,256,idle,3962800,18,
+FS-5,partial,256,partial,8321600,31,20
+FS-5,uploads,0,start,730840,12,
+FS-5,uploads,256,idle,3963784,19,
+FS-5,uploads,256,waiting,9471200,32,
+FS-5,uploads,256,complete,18374456,41,
+FS-5,uploads,256,partial,20858216,41,11

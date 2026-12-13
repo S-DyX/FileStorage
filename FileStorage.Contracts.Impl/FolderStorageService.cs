@@ -96,6 +96,7 @@ namespace FileStorage.Contracts.Impl
 			var bytes = request.Bytes;
 			fileStorage.SaveToFile(new SaveFileRequest()
 			{
+				Uploads = request.Uploads,
 				Bytes = bytes,
 				Id = id,
 				Close = request.Close,

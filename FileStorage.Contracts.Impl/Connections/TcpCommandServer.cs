@@ -103,6 +103,8 @@ namespace FileStorage.Contracts.Impl.Connections
 		private async Task HandleClientAsync(TcpClient client, CancellationToken stopping)
 		{
 			bool transferred = false;
+			var limits = TcpWorkLimits.For(_messageProcessingService);
+			bool reserved = false;
 			try
 			{
 				using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping);
@@ -117,13 +119,20 @@ namespace FileStorage.Contracts.Impl.Connections
 				int size = BitConverter.ToInt32(header, 1);
 				if (header[0] != '@' || size < 0 || size > TcpFrameReader.MaxFrameSize)
 					throw new InvalidDataException("Invalid TCP frame header");
+				if (size + 6 > TcpFrameReader.InitialBufferSize)
+				{
+					await limits.LargeFrames.WaitAsync(deadline.Token).ConfigureAwait(false);
+					reserved = true;
+				}
 				var frame = new byte[size + 6];
 				header.CopyTo(frame, 0);
 				await ReadFullyAsync(stream, frame.AsMemory(5), deadline.Token).ConfigureAwait(false);
 				if (frame[^1] != '#')
 					throw new InvalidDataException("Invalid TCP frame terminator");
 
-				var response = _messageProcessingService.Process(frame, null);
+				var response = _messageProcessingService is MessageProcessingService service
+					? service.Handshake(frame)
+					: _messageProcessingService.Process(frame, null);
 				if (response == null)
 					return;
 				var opening = response.Type == TcpMessageType.OpenConnection;
@@ -158,6 +167,8 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 			finally
 			{
+				if (reserved)
+					limits.LargeFrames.Release();
 				if (!transferred)
 				{
 					client.Dispose();

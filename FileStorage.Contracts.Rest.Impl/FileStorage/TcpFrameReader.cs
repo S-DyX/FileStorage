@@ -43,7 +43,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 		}
 
-		internal TcpCommonMessage Read()
+		internal TcpCommonMessage Read(TcpReadBuffer destination)
 		{
 			Span<byte> header = stackalloc byte[5];
 			int have = 0;
@@ -66,7 +66,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 				int n = Math.Min(size, Block);
 				Fill(_buffer.AsSpan(0, n));
-				var message = size > Block ? ReadLarge(size - n) : null;
+				var message = size > Block ? ReadLarge(size - n, destination) : null;
 				Fill(header.Slice(0, 1));
 				InFrame = false;
 				if (header[0] != '#')
@@ -104,7 +104,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			return -1;
 		}
 
-		private TcpCommonMessage ReadLarge(int remaining)
+		private TcpCommonMessage ReadLarge(int remaining, TcpReadBuffer destination)
 		{
 			using var metadata = new MemoryStream();
 			int start = FindContent(_buffer.AsSpan(0, Block));
@@ -156,6 +156,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 						metadata.Write(_buffer, end, buffered - end);
 						if (Base64.DecodeFromUtf8InPlace(span.Slice(0, end), out int tail) != OperationStatus.Done)
 							throw new InvalidDataException("Invalid TCP Base64");
+						if (destination != null)
+						{
+							// Передаём владение блоками до проверки завершающего символа,
+							// RequestId и статуса. В пользовательский Stream пока не пишем.
+							destination.Take(blocks, Decoded, _buffer, tail);
+							blocks = null;
+							return ReadRest(metadata, 0, remaining);
+						}
 						int total = blocks.Count * Decoded;
 						var result = new byte[total + tail];
 						Buffer.BlockCopy(_buffer, 0, result, total, tail);
@@ -176,8 +184,9 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 			finally
 			{
-				foreach (var block in blocks)
-					ArrayPool<byte>.Shared.Return(block);
+				if (blocks != null)
+					foreach (var block in blocks)
+						ArrayPool<byte>.Shared.Return(block);
 			}
 		}
 

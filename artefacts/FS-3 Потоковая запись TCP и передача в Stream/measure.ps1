@@ -1,4 +1,4 @@
-param([switch]$NoBuild)
+param([switch]$NoBuild, [switch]$Large)
 $ErrorActionPreference = 'Stop'
 $workspace = $null
 Push-Location (Join-Path $PSScriptRoot '../..')
@@ -61,11 +61,13 @@ void Transfer(int size, bool warmup)
 Transfer(65537, true);
 Transfer(1048576, false);
 Transfer(4194304, false);
+if (args.Contains("large")) Transfer(16777216, false);
 sealed class Logger:ILocalLogger{
 public bool IsDebugEnabled=>false;public bool IsInfoEnabled=>false;public bool IsWarnEnabled=>false;
 public void Info(object m){} public void Debug(object m){}public void ErrorFormat(string m,params object[] args){}public void Error(string m,Exception ex)=>Console.WriteLine(ex);public void Error(string m)=>Console.WriteLine(m);}
 '@ | Set-Content Program.cs
-dotnet run -c Release --disable-build-servers | Select-String 'elapsed |lines |error |Exception|SaveToFile|MoveFile|FileStream..ctor'
+$mode = if ($Large) { "large" } else { "normal" }
+dotnet run -c Release --disable-build-servers -- $mode | Select-String 'elapsed |lines |error |Exception|SaveToFile|MoveFile|FileStream..ctor'
 if ($LASTEXITCODE) { throw 'Benchmark failed' }
 } finally {
     Pop-Location

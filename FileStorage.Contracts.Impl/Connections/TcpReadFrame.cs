@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FileStorage.Contracts.Impl.Connections
@@ -34,7 +35,10 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 		}
 
-		internal static async Task WriteAsync(Stream output, TcpCommonMessage reply, Stream input, int count)
+		internal static Task WriteAsync(Stream output, TcpCommonMessage reply, Stream input, int count) =>
+			SendAsync(output, reply, input, count, CancellationToken.None);
+
+		internal static async Task SendAsync(Stream output, TcpCommonMessage reply, Stream input, int count, CancellationToken token)
 		{
 			using var frame = new MemoryStream(512);
 			frame.WriteByte((byte)'@');
@@ -53,7 +57,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			frame.WriteByte((byte)'#');
 			var bytes = frame.GetBuffer();
 			BitConverter.TryWriteBytes(bytes.AsSpan(1, 4), length);
-			await output.WriteAsync(bytes.AsMemory(0, split)).ConfigureAwait(false);
+			await output.WriteAsync(bytes.AsMemory(0, split), token).ConfigureAwait(false);
 			var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
 			try
 			{
@@ -63,14 +67,14 @@ namespace FileStorage.Contracts.Impl.Connections
 					int filled = 0;
 					while (filled < size)
 					{
-						int n = await input.ReadAsync(buffer.AsMemory(filled, size - filled)).ConfigureAwait(false);
+						int n = await input.ReadAsync(buffer.AsMemory(filled, size - filled), token).ConfigureAwait(false);
 						if (n == 0)
 							throw new EndOfStreamException("File truncated during TCP transfer");
 						filled += n;
 					}
 					if (Base64.EncodeToUtf8InPlace(buffer, size, out int encoded) != OperationStatus.Done)
 						throw new InvalidDataException("Base64 encoding failed");
-					await output.WriteAsync(buffer.AsMemory(0, encoded)).ConfigureAwait(false);
+					await output.WriteAsync(buffer.AsMemory(0, encoded), token).ConfigureAwait(false);
 					count -= size;
 				}
 			}
@@ -78,7 +82,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			{
 				ArrayPool<byte>.Shared.Return(buffer);
 			}
-			await output.WriteAsync(bytes.AsMemory(split, (int)frame.Length - split)).ConfigureAwait(false);
+			await output.WriteAsync(bytes.AsMemory(split, (int)frame.Length - split), token).ConfigureAwait(false);
 		}
 	}
 }

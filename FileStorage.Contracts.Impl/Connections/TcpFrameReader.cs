@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Buffers;
+using System.Buffers.Text;
 using System.Text;
 using System.Text.Json;
 
@@ -13,10 +15,10 @@ namespace FileStorage.Contracts.Impl.Connections
 	public sealed class TcpFrameReader
 	{
 		private const int HeaderSize = 5;
-		private const int InitialBufferSize = 8 * 1024;
+		internal const int InitialBufferSize = 8 * 1024;
 
 		/// <summary>
-		/// Наибольший принимаемый кадр. Клиент пишет файл кусками по 64 КБ (в base64 — около 87 КБ),
+		/// Наибольший принимаемый кадр. Клиент пишет файл блоками до 256 КиБ,
 		/// поэтому 16 МБ хватает с запасом. Кадр с файлом целиком занимал при разборе несколько размеров
 		/// файла (буфер, строка команды, base64-токен, массив) на каждое соединение и приводил к OOM.
 		/// </summary>
@@ -30,15 +32,52 @@ namespace FileStorage.Contracts.Impl.Connections
 
 		private byte[] _buffer = new byte[InitialBufferSize];
 		private int _count;
+		private byte[] _smallBuffer;
+
+		// Буфер больших команд арендуется только для внутреннего TCP-цикла.
+		// Публичный Append не требует нового контракта Dispose.
+		internal void ReleaseBuffer()
+		{
+			if (_smallBuffer == null)
+				return;
+			var large = _buffer;
+			_buffer = _smallBuffer;
+			_smallBuffer = null;
+			ArrayPool<byte>.Shared.Return(large);
+		}
 
 		/// <summary>
 		/// Добавляет прочитанные байты и возвращает команды из всех полностью полученных кадров
 		/// </summary>
-		public List<string> Append(byte[] data, int count) =>
-			Append(data, count, static (buffer, offset, length) => Encoding.UTF8.GetString(buffer, offset, length));
+		public List<string> Append(byte[] data, int count)
+		{
+			EnsureCapacity(_count + count, false);
+			Buffer.BlockCopy(data, 0, _buffer, _count, count);
+			return Parse(count, static (buffer, offset, length) => Encoding.UTF8.GetString(buffer, offset, length));
+		}
 
-		internal List<(string Json, byte[] Content)> AppendRequests(byte[] data, int count) =>
-			Append(data, count, ParseRequest);
+		// Встроенный обработчик принимает данные сразу в свободный хвост кадра.
+		internal bool NeedsLargeBuffer => _count >= InitialBufferSize;
+
+		internal Memory<byte> ReceiveBuffer()
+		{
+			// Вызывается после получения разрешения на расширение.
+			int required = _count + 1;
+			if (NeedsLargeBuffer)
+			{
+				int length = BitConverter.ToInt32(_buffer, 1);
+				if (length > 0 && length < 512 * 1024)
+					required = Math.Max(required, length + HeaderSize + 1);
+			}
+			EnsureCapacity(required, true);
+			return _buffer.AsMemory(_count, Math.Min(_buffer.Length - _count, 64 * 1024));
+		}
+
+		internal List<string> ParseText(int count) =>
+			Parse(count, static (buffer, offset, length) => Encoding.UTF8.GetString(buffer, offset, length), pool: true);
+
+		internal List<(string Json, byte[] Content)> ParseReceived(int count) =>
+			Parse(count, ParseRequest, pool: true);
 
 		private static (string Json, byte[] Content) ParseRequest(byte[] buffer, int offset, int length)
 		{
@@ -60,7 +99,7 @@ namespace FileStorage.Contracts.Impl.Connections
 						if (!write || reader.CurrentDepth != 2 || !reader.ValueTextEquals("Content"))
 							continue;
 						if (reader.Read() && reader.TokenType == JsonTokenType.String &&
-							reader.TryGetBytesFromBase64(out var bytes))
+							TryDecode(ref reader, out var bytes))
 						{
 							int start = (int)reader.TokenStartIndex + 1;
 							int end = (int)reader.BytesConsumed - 1;
@@ -75,10 +114,21 @@ namespace FileStorage.Contracts.Impl.Connections
 			return (Encoding.UTF8.GetString(body), null);
 		}
 
-		private List<T> Append<T>(byte[] data, int count, Func<byte[], int, int, T> parse)
+		private static bool TryDecode(ref Utf8JsonReader reader, out byte[] bytes)
 		{
-			EnsureCapacity(_count + count);
-			Buffer.BlockCopy(data, 0, _buffer, _count, count);
+			var text = reader.ValueSpan;
+			if (text.IsEmpty || text.Length % 4 != 0 || text.IndexOf((byte)'\\') >= 0)
+				return reader.TryGetBytesFromBase64(out bytes);
+
+			// Для обычного блока размер известен с учётом завершающих знаков '='.
+			int length = text.Length / 4 * 3 - (text[^1] == '=' ? 1 : 0) - (text[^2] == '=' ? 1 : 0);
+			bytes = GC.AllocateUninitializedArray<byte>(length);
+			return Base64.DecodeFromUtf8(text, bytes, out int used, out int written) == OperationStatus.Done
+				&& used == text.Length && written == length;
+		}
+
+		private List<T> Parse<T>(int count, Func<byte[], int, int, T> parse, bool pool = false)
+		{
 			_count += count;
 
 			var commands = new List<T>();
@@ -102,13 +152,14 @@ namespace FileStorage.Contracts.Impl.Connections
 				{
 					// не копим кадр в памяти; соединение закрывается вызывающим кодом
 					_count = 0;
+					ReleaseBuffer();
 					_buffer = new byte[InitialBufferSize];
 					throw new TcpFrameTooLargeException(size, MaxFrameSize);
 				}
 
 				var end = position + HeaderSize + size;
 				if (end >= _count)
-					break; // кадр ещё не дочитан
+					break;
 
 				if (_buffer[end] != (byte)'#')
 				{
@@ -129,20 +180,46 @@ namespace FileStorage.Contracts.Impl.Connections
 				_count -= position;
 			}
 			// после большого кадра не держим большой буфер
-			if (_count == 0 && _buffer.Length > InitialBufferSize * 16)
+			if (pool && _buffer.Length > InitialBufferSize && !NeedsLargeBuffer)
+			{
+				var small = _smallBuffer ?? new byte[InitialBufferSize];
+				Buffer.BlockCopy(_buffer, 0, small, 0, _count);
+				ReleaseBuffer();
+				_buffer = small;
+			}
+			else if (_count == 0 && _buffer.Length > InitialBufferSize * 16)
 				_buffer = new byte[InitialBufferSize];
 
 			return commands;
 		}
 
-		private void EnsureCapacity(int required)
+		private void EnsureCapacity(int required, bool pool)
 		{
 			if (required <= _buffer.Length)
 				return;
 			var size = _buffer.Length;
 			while (size < required)
 				size = size > int.MaxValue / 2 ? required : size * 2;
-			Array.Resize(ref _buffer, size);
+			if (pool)
+				size = Math.Min(size, MaxFrameSize + HeaderSize + 1);
+			if (!pool || size > 512 * 1024)
+			{
+				if (_smallBuffer == null)
+					Array.Resize(ref _buffer, size);
+				else
+				{
+					var expanded = new byte[size];
+					Buffer.BlockCopy(_buffer, 0, expanded, 0, _count);
+					ReleaseBuffer();
+					_buffer = expanded;
+				}
+				return;
+			}
+			var rented = ArrayPool<byte>.Shared.Rent(size);
+			Buffer.BlockCopy(_buffer, 0, rented, 0, _count);
+			ReleaseBuffer();
+			_smallBuffer = _buffer;
+			_buffer = rented;
 		}
 	}
 }

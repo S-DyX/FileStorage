@@ -111,6 +111,25 @@ Any key can be overridden by an environment variable with the `FILESTORAGE_` pre
 The HTTP address is set in `appsettings.json`: `FileStorage:Host` (default `http://localhost:11580`),
 or the `FileStorage__Host` environment variable.
 
+### TCP limits
+
+Set these environment variables before startup. Connections using the same command processor share the limits.
+
+| Variable | Default | Purpose |
+| --- | ---: | --- |
+| `FILESTORAGE_TcpLargeFrames` | 8 | Concurrent frames larger than 8 KiB |
+| `FILESTORAGE_TcpHeavyOperations` | 16 | Concurrent Read, Write, Move, Delete and GetCount operations |
+| `FILESTORAGE_TcpTransferTimeoutSeconds` | 60 | Timeout in seconds applied separately to waiting for a slot, receiving a large frame and sending a response |
+| `FILESTORAGE_TcpUploadIdleSeconds` | 1800 | Maximum idle time in seconds between chunks of each unfinished upload |
+
+Valid limits range from 1 to 1024 and timeouts from 1 to 86400. Invalid values use the defaults.
+These settings control concurrency. Total process memory also depends on command sizes and connection count.
+
+After OpenConnection, send all chunks of an upload on the same connection. Each connection supports up to
+32 unfinished uploads. If any one exceeds its idle timeout, the server closes the connection.
+On disconnect it removes unfinished parts created by that connection if their size and write time are unchanged.
+After a disconnect, restart the upload with a new SessionId.
+
 ### Compression (optional)
 
 Compression is enabled with the defaults below; the `Compression` section overrides only the keys it contains.

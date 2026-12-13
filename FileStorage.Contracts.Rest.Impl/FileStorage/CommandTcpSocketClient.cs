@@ -95,7 +95,10 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		}
 		private DateTime _lastSend = DateTime.UtcNow;
 
-		public TcpCommonMessage GetMessage(string requestId, int timeout = 10000)
+		public TcpCommonMessage GetMessage(string requestId, int timeout = 10000) =>
+			GetMessage(requestId, timeout, null);
+
+		private TcpCommonMessage GetMessage(string requestId, int timeout, TcpReadBuffer destination)
 		{
 			var socket = _clientSocket?.Client ?? throw new TimeoutException();
 			using var reader = new TcpFrameReader(socket, timeout);
@@ -103,9 +106,10 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			{
 				while (true)
 				{
-					var message = reader.Read();
+					var message = reader.Read(destination);
 					if (message != null && message.RequestId == requestId)
 						return message;
+					destination?.Dispose();
 				}
 			}
 			catch
@@ -156,7 +160,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				Auth();
 			}
 
-			if (message?.Type == TcpMessageType.Write && message.WriteCommand?.Content?.Length <= 64 * 1024)
+			if (message?.Type == TcpMessageType.Write && message.WriteCommand?.Content?.Length <= TcpTransfer.ChunkSize)
 			{
 				lock (_clientSocket.Client)
 					TcpTransfer.SendFrame(_clientSocket.GetStream(), message);
@@ -174,14 +178,17 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			_lastSend = DateTime.UtcNow;
 		}
 
-		public TcpCommonMessage SendReceive(TcpCommonMessage message, bool isAuth = false)
+		public TcpCommonMessage SendReceive(TcpCommonMessage message, bool isAuth = false) =>
+			SendReceive(message, null);
+
+		internal TcpCommonMessage SendReceive(TcpCommonMessage message, TcpReadBuffer destination)
 		{
 			lock (_sync)
 			{
 				try
 				{
 					Send(message);
-					return GetMessage(message.RequestId);
+					return GetMessage(message.RequestId, 10000, destination);
 				}
 				catch
 				{
