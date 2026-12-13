@@ -27,6 +27,7 @@ namespace FileStorage.Core.Entities
 		private DateTime _max;
 
 		private EventMessage _last;
+		private (CompactKey Key, DateTime Time, long Size, EventType Type, string Folder)? _lastRow;
 
 		public DateTime _minTime
 		{
@@ -85,13 +86,37 @@ namespace FileStorage.Core.Entities
 			return folderId;
 		}
 
-		public void Add(EventMessage message)
+		public void Add(EventMessage message) => Add(message, false);
+
+		internal void AddRow(ReadOnlySpan<char> id, CompactKey key, DateTime time, long size, EventType type, string folder)
+		{
+			lock (_sync)
+			{
+				folder = InternFolderId(folder);
+				SetMinMaxInternal(time);
+				GetOrCreateGroup(GetDateTime(time), 4).AddRow(id, key, time, size, type, folder);
+				_last = null;
+				_lastRow = (key, time, size, type, folder);
+			}
+		}
+
+		internal void Commit(List<EventMessage> pending)
+		{
+			lock (_sync)
+			{
+				foreach (var item in pending)
+					if (_group.TryGetValue(GetDateTime(item.Time), out var group))
+						group.Commit(item);
+			}
+		}
+
+		internal void Add(EventMessage message, bool persisted)
 		{
 			lock (_sync)
 			{
 				message.FolderId = InternFolderId(message.FolderId);
 				SetMinMaxInternal(message.Time);
-				GetOrCreateGroup(GetDateTime(message.Time), 4).Add(message);
+				GetOrCreateGroup(GetDateTime(message.Time), 4).Add(message, persisted);
 				_last = message;
 			}
 		}
@@ -153,10 +178,49 @@ namespace FileStorage.Core.Entities
 			var date = GetDateTime(time);
 			lock (_sync)
 			{
-				return _group.Where(x => x.Key <= date)
-					.SelectMany(s => s.Value)
-					.Where(v => v.Time < time).ToList();
+				var result = new List<EventMessage>();
+				foreach (var pair in _group)
+					if (pair.Key <= date)
+						pair.Value.AppendTo(result, time);
+				return result;
 			}
+		}
+
+		// Только для отсоединённого индекса: после начала очистки запись идёт в новый индекс.
+		internal IEnumerable<EventMessage> CleanupRows(DateTime cutoff, bool fresh)
+		{
+			var month = GetDateTime(cutoff);
+			foreach (var pair in _group)
+			{
+				if (fresh ? pair.Key < month : pair.Key > month)
+					continue;
+				foreach (var item in pair.Value.CleanupRows(cutoff, fresh))
+					yield return item;
+			}
+		}
+
+		internal bool HasFreshSave(string id, DateTime cutoff)
+		{
+			var month = GetDateTime(cutoff);
+			foreach (var pair in _group)
+				if (pair.Key >= month && pair.Value.HasFreshSave(id, cutoff))
+					return true;
+			return false;
+		}
+
+		internal bool CanExpire(EventMessage candidate, DateTime cutoff, bool folders)
+		{
+			if (candidate.Type is EventType.FileDelete or EventType.FileMoveDelete or EventType.Unknown)
+				return false;
+			if (folders && string.IsNullOrEmpty(candidate.FolderId))
+				return false;
+			// Внутри месяца уже хранится последняя запись для пары (папка, id).
+			// Проверяем также другие папки того же месяца и удаления без папки.
+			var month = GetDateTime(candidate.Time);
+			foreach (var pair in _group)
+				if (pair.Key >= month && pair.Value.Supersedes(candidate, cutoff, folders))
+					return false;
+			return true;
 		}
 
 		public List<EventMessage> GetAll()
@@ -167,7 +231,7 @@ namespace FileStorage.Core.Entities
 				// наращивал массив удвоением и копировал каждую группу через снимок: несколько больших массивов в LOH.
 				var count = 0;
 				foreach (var group in _group.Values)
-					count += group.Count;
+					count += group.EventCount;
 				var result = new List<EventMessage>(count);
 				foreach (var group in _group.Values)
 					group.AppendTo(result);
@@ -182,9 +246,9 @@ namespace FileStorage.Core.Entities
 				DateTime? latest = null;
 				foreach (var group in _group.Values)
 				{
-					var item = group.GetById(id);
-					if (item != null && (!latest.HasValue || item.Time > latest.Value))
-						latest = item.Time;
+					var timestamp = group.LatestTime(id);
+					if (timestamp.HasValue && (!latest.HasValue || timestamp.Value > latest.Value))
+						latest = timestamp;
 				}
 				return latest;
 			}
@@ -209,6 +273,9 @@ namespace FileStorage.Core.Entities
 		{
 			lock (_sync)
 			{
+				if (_last == null && _lastRow is { } row)
+					_last = new EventMessage { Id = row.Key.ToString(), Time = row.Time,
+						FolderId = row.Folder, Size = row.Size, Type = row.Type };
 				return _last;
 			}
 		}
@@ -220,208 +287,342 @@ namespace FileStorage.Core.Entities
 	/// </summary>
 	public sealed class EventMessageGroup : IEnumerable<EventMessage>
 	{
+		private readonly object _sync = new object();
+		private readonly CompactIndex<EventValue> _events;
+		private int _version;
+		private int _extraFolders;
+		private SortOrder _sorted;
+
+		// В журнале на диске для обычной записи достаточно полей значения и ссылки
+		// на общую строку папки. До Flush сохраняем исходный объект для Rewrite.
+		private struct EventValue
+		{
+			internal DateTime Time;
+			internal long Size;
+			internal EventType Type;
+			internal object Detail;
+
+			internal EventValue(EventMessage item, bool persisted)
+			{
+				Time = item.Time;
+				Size = item.Size;
+				Type = item.Type;
+				Detail = persisted ? (object)item.FolderId : item;
+			}
+
+			internal string Folder => Detail is EventMessage item ? item.FolderId : (string)Detail;
+			internal DateTime Timestamp => Detail is EventMessage item ? item.Time : Time;
+
+			internal EventMessage Read(in CompactKey key) => Detail as EventMessage ?? new EventMessage
+			{
+				Id = key.ToString(), FolderId = (string)Detail, Time = Time, Type = Type, Size = Size
+			};
+		}
+
 		public EventMessageGroup(DateTime date, int capacity = 100)
 		{
-			_events = new Dictionary<string, object>(capacity);
+			_events = new CompactIndex<EventValue>(capacity);
 			Date = date;
 		}
-		private readonly object _sync = new object();
-
-		// id файла → последнее событие (EventMessage), а если у id больше одной папки —
-		// словарь «папка → последнее событие». У FileStorage папок нет, у FolderStorage почти всегда одна,
-		// поэтому отдельный словарь на каждый id не создаётся.
-		private readonly Dictionary<string, object> _events;
-
-		// события, отсортированные по времени; сбрасывается при изменении группы
-		private EventMessage[] _sorted;
-
-		private int _version;
 
 		public DateTime Date { get; private set; }
 
-		public void Add(EventMessage eventMessage)
+		public void Add(EventMessage eventMessage) => Add(eventMessage, false);
+
+		internal void AddRow(ReadOnlySpan<char> id, CompactKey key, DateTime time, long size, EventType type, string folder)
 		{
 			lock (_sync)
 			{
-				_sorted = null;
-				_version++;
+				ref var entry = ref _events.GetOrAddId(id, key, out bool added);
+				Store(ref entry, added, new EventValue { Detail = folder, Time = time, Size = size, Type = type });
+			}
+		}
 
-				var folder = eventMessage.FolderId ?? string.Empty;
-				object current;
-				if (!_events.TryGetValue(eventMessage.Id, out current) || folder.Length == 0)
-				{
-					// Первое событие файла или событие без папки (FileStorage или старые записи журнала
-					// FolderStorage): оно относится к файлу целиком, как раньше, когда журнал хранился только по id.
-					_events[eventMessage.Id] = eventMessage;
+		internal void Add(EventMessage item, bool persisted)
+		{
+			lock (_sync)
+			{
+				ref var entry = ref _events.GetOrAdd(item.Id, out bool added);
+				Store(ref entry, added, new EventValue(item, persisted));
+			}
+		}
+
+		private void Store(ref CompactIndex<EventValue>.Entry entry, bool added, EventValue next)
+		{
+			_sorted = null;
+			_version++;
+			ref var value = ref entry.Value;
+			var folder = next.Folder ?? string.Empty;
+			if (added || folder.Length == 0)
+			{
+				if (value.Detail is Dictionary<string, EventMessage> previous)
+					_extraFolders -= previous.Count - 1;
+				value = next;
+				return;
+			}
+
+			if (value.Detail is Dictionary<string, EventMessage> folders)
+			{
+				var item = next.Read(entry.Key);
+				if (folders.TryAdd(folder, item))
+					_extraFolders++;
+				else
+					folders[folder] = item;
+				return;
+			}
+
+			var oldFolder = value.Folder ?? string.Empty;
+			if (oldFolder == folder)
+			{
+				value = next;
+				return;
+			}
+			// Только при совпадении id в разных папках нужны отдельные объекты.
+			value.Detail = new Dictionary<string, EventMessage>(2)
+			{
+				[oldFolder] = value.Read(entry.Key),
+				[folder] = next.Read(entry.Key)
+			};
+			_extraFolders++;
+		}
+
+		internal void Commit(EventMessage item)
+		{
+			lock (_sync)
+			{
+				int position = _events.Find(item.Id);
+				if (position < 0)
 					return;
-				}
-
-				var single = current as EventMessage;
-				if (single != null)
-				{
-					var currentFolder = single.FolderId ?? string.Empty;
-					if (currentFolder == folder)
-					{
-						_events[eventMessage.Id] = eventMessage;
-						return;
-					}
-					// вторая папка для того же id — только тогда нужен словарь
-					_events[eventMessage.Id] = new Dictionary<string, EventMessage>(2)
-					{
-						[currentFolder] = single,
-						[folder] = eventMessage
-					};
-					return;
-				}
-
-				((Dictionary<string, EventMessage>)current)[folder] = eventMessage;
+				ref var value = ref _events[position].Value;
+				if (ReferenceEquals(value.Detail, item))
+					value = new EventValue(item, true);
 			}
 		}
 
 		public void AddRange(IEnumerable<EventMessage> eventMessages)
 		{
-			foreach (var ev in eventMessages)
-			{
-				Add(ev);
-			}
+			foreach (var item in eventMessages)
+				Add(item);
 		}
 
-		/// <summary>
-		/// Число файлов в группе (у id с несколькими папками событий больше)
-		/// </summary>
-		public int Count
-		{
-			get
-			{
-				lock (_sync)
-				{
-					return _events.Count;
-				}
-			}
-		}
+		/// <summary>Число уникальных id за месяц.</summary>
+		public int Count { get { lock (_sync) return _events.Count; } }
 
-		/// <summary>
-		/// Добавляет все события группы в <paramref name="result"/>
-		/// </summary>
-		internal void AppendTo(List<EventMessage> result)
+		internal int EventCount { get { lock (_sync) return _events.Count + _extraFolders; } }
+
+		internal void AppendTo(List<EventMessage> result, DateTime? before = null)
 		{
 			lock (_sync)
 			{
-				foreach (var value in _events.Values)
+				for (int i = 0; i < _events.Count; i++)
 				{
-					var single = value as EventMessage;
-					if (single != null)
-						result.Add(single);
-					else
-						result.AddRange(((Dictionary<string, EventMessage>)value).Values);
+					ref var entry = ref _events[i];
+					if (entry.Value.Detail is Dictionary<string, EventMessage> folders)
+					{
+						foreach (var item in folders.Values)
+							if (!before.HasValue || item.Time < before.Value)
+								result.Add(item);
+					}
+					else if (!before.HasValue || entry.Value.Timestamp < before.Value)
+						result.Add(entry.Value.Read(entry.Key));
 				}
 			}
 		}
 
-		/// <summary>
-		/// Последнее по времени событие файла в любой папке
-		/// </summary>
+		internal IEnumerable<EventMessage> CleanupRows(DateTime cutoff, bool fresh)
+		{
+			for (int i = 0; i < _events.Count; i++)
+			{
+				var entry = _events[i];
+				if (entry.Value.Detail is Dictionary<string, EventMessage> folders)
+				{
+					foreach (var item in folders.Values)
+						if ((item.Time > cutoff) == fresh)
+							yield return item;
+				}
+				else if ((entry.Value.Timestamp > cutoff) == fresh)
+					yield return entry.Value.Read(entry.Key);
+			}
+		}
+
+		internal bool HasFreshSave(string id, DateTime cutoff)
+		{
+			int index = _events.Find(id);
+			if (index < 0)
+				return false;
+			ref var value = ref _events[index].Value;
+			if (value.Detail is Dictionary<string, EventMessage> folders)
+			{
+				foreach (var item in folders.Values)
+					if (item.Type == EventType.FileSave && item.Time > cutoff)
+						return true;
+				return false;
+			}
+			return value.Type == EventType.FileSave && value.Timestamp > cutoff;
+		}
+
+		internal bool Supersedes(EventMessage candidate, DateTime cutoff, bool folders)
+		{
+			int index = _events.Find(candidate.Id);
+			if (index < 0)
+				return false;
+
+			bool Matches(string folder, EventType type, DateTime time)
+			{
+				bool deleted = type is EventType.FileDelete or EventType.FileMoveDelete;
+				if (folders && folder != candidate.FolderId && !(deleted && string.IsNullOrEmpty(folder)))
+					return false;
+				if (time <= candidate.Time)
+					return !folders && deleted && time == candidate.Time;
+				return deleted || type == EventType.FileSave || (type != EventType.Unknown && time <= cutoff);
+			}
+
+			ref var value = ref _events[index].Value;
+			if (value.Detail is Dictionary<string, EventMessage> multiple)
+			{
+				foreach (var item in multiple.Values)
+					if (Matches(item.FolderId, item.Type, item.Time))
+						return true;
+				return false;
+			}
+			return Matches(value.Folder, value.Type, value.Timestamp);
+		}
+
+		private static EventMessage Latest(Dictionary<string, EventMessage> folders)
+		{
+			EventMessage latest = null;
+			foreach (var item in folders.Values)
+				if (latest == null || item.Time >= latest.Time)
+					latest = item;
+			return latest;
+		}
+
+		internal DateTime? LatestTime(string id)
+		{
+			lock (_sync)
+			{
+				int index = _events.Find(id);
+				if (index < 0)
+					return null;
+				ref var value = ref _events[index].Value;
+				return value.Detail is Dictionary<string, EventMessage> folders ? Latest(folders).Time : value.Timestamp;
+			}
+		}
+
 		public EventMessage GetById(string id)
 		{
 			lock (_sync)
 			{
-				object current;
-				if (!_events.TryGetValue(id, out current))
+				int index = _events.Find(id);
+				if (index < 0)
 					return null;
-				var single = current as EventMessage;
-				if (single != null)
-					return single;
-
-				EventMessage latest = null;
-				foreach (var eventMessage in ((Dictionary<string, EventMessage>)current).Values)
-				{
-					if (latest == null || eventMessage.Time >= latest.Time)
-						latest = eventMessage;
-				}
-				return latest;
+				ref var entry = ref _events[index];
+				return entry.Value.Detail is Dictionary<string, EventMessage> folders
+					? Latest(folders) : entry.Value.Read(entry.Key);
 			}
 		}
 
-		/// <summary>
-		/// Добавляет в result не больше count событий с Time >= time в порядке времени
-		/// </summary>
+		// Обычные события адресуются позицией в индексе. Отрицательные номера
+		// указывают на отдельные записи для id с несколькими папками.
+		private sealed class SortOrder
+		{
+			internal readonly int[] Positions;
+			internal readonly List<EventMessage> Multiple = new();
+
+			internal SortOrder(int count) => Positions = new int[count];
+		}
+
+		private SortOrder CaptureOrder(out DateTime[] times)
+		{
+			var order = new SortOrder(_events.Count + _extraFolders);
+			times = new DateTime[order.Positions.Length];
+			int next = 0;
+			for (int i = 0; i < _events.Count; i++)
+			{
+				ref var value = ref _events[i].Value;
+				if (value.Detail is Dictionary<string, EventMessage> folders)
+				{
+					foreach (var item in folders.Values)
+					{
+						order.Multiple.Add(item);
+						order.Positions[next] = -order.Multiple.Count;
+						times[next++] = item.Time;
+					}
+				}
+				else
+				{
+					order.Positions[next] = i;
+					times[next++] = value.Timestamp;
+				}
+			}
+			return order;
+		}
+
 		internal void CopySortedFrom(DateTime time, int count, List<EventMessage> result)
 		{
-			EventMessage[] sorted;
 			int version;
-			var needSort = false;
+			SortOrder order;
+			DateTime[] times;
 			lock (_sync)
 			{
-				sorted = _sorted;
+				if (_sorted != null)
+				{
+					CopyPage(_sorted, time, count, result);
+					return;
+				}
 				version = _version;
-				if (sorted == null)
-				{
-					// новый снимок принадлежит только этому вызову; общий отсортированный массив не меняется
-					sorted = Snapshot();
-					needSort = true;
-				}
+				order = CaptureOrder(out times);
 			}
 
-			if (needSort)
+			Array.Sort(times, order.Positions);
+			lock (_sync)
 			{
-				// сортируем вне блокировки, чтобы не задерживать запись; результат запоминаем,
-				// только если группа за это время не менялась
-				Array.Sort(sorted, (x, y) => x.Time.CompareTo(y.Time));
-				lock (_sync)
+				// При записи во время сортировки позиции могли получить другие значения.
+				// Повторяем один раз под блокировкой, чтобы не зациклиться при потоке записей.
+				if (_sorted == null && version != _version)
 				{
-					if (_version == version)
-						_sorted = sorted;
+					order = CaptureOrder(out times);
+					Array.Sort(times, order.Positions);
 				}
+				_sorted ??= order;
+				CopyPage(_sorted, time, count, result);
 			}
+		}
 
-			// бинарный поиск первого события с Time >= time
-			int low = 0, high = sorted.Length;
+		private void CopyPage(SortOrder order, DateTime time, int count, List<EventMessage> result)
+		{
+			int low = 0, high = order.Positions.Length;
 			while (low < high)
 			{
-				var middle = low + (high - low) / 2;
-				if (sorted[middle].Time < time)
+				int middle = low + (high - low) / 2;
+				int position = order.Positions[middle];
+				var timestamp = position < 0 ? order.Multiple[~position].Time : _events[position].Value.Timestamp;
+				if (timestamp < time)
 					low = middle + 1;
 				else
 					high = middle;
 			}
-			for (var i = low; i < sorted.Length && count > 0; i++, count--)
+			for (int i = low; i < order.Positions.Length && count > 0; i++, count--)
 			{
-				result.Add(sorted[i]);
-			}
-		}
-
-		private EventMessage[] Snapshot()
-		{
-			int count = _events.Count;
-			foreach (var value in _events.Values)
-				if (value is Dictionary<string, EventMessage> folders)
-					count += folders.Count - 1;
-			var result = new EventMessage[count];
-			int index = 0;
-			foreach (var value in _events.Values)
-			{
-				if (value is EventMessage single)
-					result[index++] = single;
+				int position = order.Positions[i];
+				if (position < 0)
+					result.Add(order.Multiple[~position]);
 				else
-					foreach (var item in ((Dictionary<string, EventMessage>)value).Values)
-						result[index++] = item;
+				{
+					ref var entry = ref _events[position];
+					result.Add(entry.Value.Read(entry.Key));
+				}
 			}
-			return result;
 		}
 
 		public IEnumerator<EventMessage> GetEnumerator()
 		{
-			// перебираем снимок, чтобы параллельный Add не ломал перечисление
-			lock (_sync)
-			{
-				return ((IEnumerable<EventMessage>)Snapshot()).GetEnumerator();
-			}
+			var snapshot = new List<EventMessage>(EventCount);
+			AppendTo(snapshot);
+			return snapshot.GetEnumerator();
 		}
 
-		IEnumerator IEnumerable.GetEnumerator()
-		{
-			return GetEnumerator();
-		}
+		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 	}
 	public sealed class EventMessage
 	{

@@ -3,9 +3,9 @@
   <PropertyGroup>
     <TargetFrameworks>net6.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
-    <Version>9.0.31</Version>
+    <Version>9.0.33</Version>
     <Authors>Stanislav Batyrgareev</Authors>
-    <Description>TCP connection cleanup and .NET 8 and 10 support.</Description>
+    <Description>Chunked TCP uploads and pooled transfers to streams.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageIcon></PackageIcon>
     <PackageIconUrl />

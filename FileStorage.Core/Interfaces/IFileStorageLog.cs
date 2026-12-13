@@ -1,6 +1,7 @@
 ﻿using FileStorage.Core.Entities;
 using System;
 using System.Buffers;
+using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -59,14 +60,13 @@ namespace FileStorage.Core.Interfaces
 		public long Position { get; set; }
 	}
 
-	public class FileStorageLog : IFileStorageLog
+	public partial class FileStorageLog : IFileStorageLog
 	{
 		private readonly List<EventMessage> _newEvents;
 
 		private EventMessageScope _scope;
 		private bool _suspended;
 		private int _batches;
-		private int _rewrites;
 		private long _lastQuery;
 		private const int FlushThreshold = 4096;
 		private const long IndexIdleMilliseconds = 5 * 60 * 1000;
@@ -135,34 +135,22 @@ namespace FileStorage.Core.Interfaces
 			}
 		}
 
-		// Между GetAll и Rewrite нельзя сбрасывать события, добавленные во время ClearTtl.
-		internal Batch BeginBatch(bool rewrite = false)
+		internal Batch BeginBatch()
 		{
 			lock (_syncSave)
-			{
 				_batches++;
-				if (rewrite)
-					_rewrites++;
-				return new Batch(this, rewrite);
-			}
+			return new Batch(this);
 		}
 
 		internal readonly struct Batch : IDisposable
 		{
 			private readonly FileStorageLog _log;
-			private readonly bool _rewrite;
-			internal Batch(FileStorageLog log, bool rewrite)
-			{
-				_log = log;
-				_rewrite = rewrite;
-			}
+			internal Batch(FileStorageLog log) => _log = log;
 
 			public void Dispose()
 			{
 				lock (_log._syncSave)
 				{
-					if (_rewrite)
-						_log._rewrites--;
 					if (--_log._batches == 0 && _log._suspended)
 						_log.Unload();
 				}
@@ -260,7 +248,7 @@ namespace FileStorage.Core.Interfaces
 			{
 				_newEvents.Add(eventMessage);
 				_scope?.Add(eventMessage);
-				if (_rewrites == 0 && ((_suspended && _batches == 0) || _newEvents.Count >= FlushThreshold))
+				if ((_suspended && _batches == 0) || _newEvents.Count >= FlushThreshold)
 					FlushOrRetry();
 			}
 		}
@@ -272,6 +260,7 @@ namespace FileStorage.Core.Interfaces
 				if (_newEvents.Any())
 				{
 					Save(_newEvents, DateTime.UtcNow, trackAppend: true);
+					_scope?.Commit(_newEvents);
 					_newEvents.Clear();
 					if (_newEvents.Capacity > 8192)
 						_newEvents.TrimExcess();
@@ -335,7 +324,7 @@ namespace FileStorage.Core.Interfaces
 				using (var writer = new StreamWriter(stream, Encoding.UTF8, 4096, leaveOpen: true))
 				{
 					foreach (var item in items)
-						writer.WriteLine($"{item.Time.ToString("O", CultureInfo.InvariantCulture)};{Escape(item.Id)};{Escape(item.FolderId)};{(int)item.Type};{item.Size.ToString(CultureInfo.InvariantCulture)}");
+						WriteLine(writer, item);
 				}
 				end = stream.Position;
 			}
@@ -458,60 +447,101 @@ namespace FileStorage.Core.Interfaces
 			if (length <= 0)
 				return;
 
-			var data = Encoding.UTF8.GetString(buffer, offset, length).Split(';');
-			if (data.Length >= 3)
+			char[] rented = null;
+			Span<char> chars = length <= 256 ? stackalloc char[256] : (rented = ArrayPool<char>.Shared.Rent(length));
+			try
 			{
-				var eventMessage = new EventMessage();
-				if (Parse(data, eventMessage))
-					scope.Add(eventMessage);
+				int written = Encoding.UTF8.GetChars(buffer.AsSpan(offset, length), chars);
+				// Для стандартной UTC-метки не нужен общий разбор даты с учётом культуры.
+				var line = chars.Slice(0, written);
+				if (length > 28 && buffer[offset + 27] == 'Z' && buffer[offset + 28] == ';' &&
+					Utf8Parser.TryParse(buffer.AsSpan(offset, 28), out DateTime utc, out int used, 'O') &&
+					used == 28 && utc.Kind == DateTimeKind.Utc)
+					ParseFields(line.Slice(29), utc, scope);
+				else
+					Parse(line, scope);
+			}
+			finally
+			{
+				if (rented != null)
+					ArrayPool<char>.Shared.Return(rented);
 			}
 		}
 
-		private static bool Parse(string[] data, EventMessage eventMessage)
+		private static void Parse(ReadOnlySpan<char> line, EventMessageScope scope)
 		{
-			bool isParsed = true;
-			DateTime date;
-			// Новые записи — в формате ISO 8601 с признаком UTC. Старые писались в формате текущей культуры,
-			// их разбираем как раньше.
-			if (DateTime.TryParse(data[0], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date)
-				&& date.Kind == DateTimeKind.Utc)
+			// Старые записи содержат 3–4 поля, новые — 5, включая FolderId.
+			int first = line.IndexOf(';');
+			if (first < 0)
+				return;
+			var stamp = line.Slice(0, first);
+			if (!DateTime.TryParseExact(stamp, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time)
+				|| time.Kind != DateTimeKind.Utc)
 			{
-				eventMessage.Time = date;
-			}
-			else if (DateTime.TryParse(data[0], out date))
-			{
-				eventMessage.Time = new DateTime(date.Ticks, DateTimeKind.Utc);
-			}
-			else
-			{
-				isParsed = false;
-			}
-			eventMessage.Id = Unescape(data[1]);
-			var index = 2;
-			if (data.Length > 4)
-			{
-				eventMessage.FolderId = Unescape(data[2]);
-				index = 3;
-			}
-
-			int type = 0;
-			if (int.TryParse(data[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out type))
-			{
-				eventMessage.Type = (EventType)type;
-			}
-			else
-			{
-				isParsed = false;
-			}
-			if (data.Length > index + 1)
-			{
-				long size;
-				if (long.TryParse(data[index + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out size))
+				if (!DateTime.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out time)
+					|| time.Kind != DateTimeKind.Utc)
 				{
-					eventMessage.Size = size;
+					if (!DateTime.TryParse(stamp, out time))
+						return;
+					time = DateTime.SpecifyKind(time, DateTimeKind.Utc);
 				}
 			}
-			return isParsed;
+
+			ParseFields(line.Slice(first + 1), time, scope);
+		}
+
+		private static void ParseFields(ReadOnlySpan<char> line, DateTime time, EventMessageScope scope)
+		{
+			int second = line.IndexOf(';');
+			if (second < 0)
+				return;
+			var id = line.Slice(0, second);
+			line = line.Slice(second + 1);
+			int separator = line.IndexOf(';');
+			string folder = null;
+			if (separator >= 0 && line.Slice(separator + 1).Contains(';'))
+			{
+				folder = Unescape(line.Slice(0, separator).ToString());
+				line = line.Slice(separator + 1);
+				separator = line.IndexOf(';');
+			}
+
+			var typeField = separator < 0 ? line : line.Slice(0, separator);
+			if (!int.TryParse(typeField, NumberStyles.Integer, CultureInfo.InvariantCulture, out int type))
+				return;
+			long size = 0;
+			if (separator >= 0)
+			{
+				var sizeField = line.Slice(separator + 1);
+				int end = sizeField.IndexOf(';');
+				long.TryParse(end < 0 ? sizeField : sizeField.Slice(0, end), NumberStyles.Integer, CultureInfo.InvariantCulture, out size);
+			}
+			if (CompactKey.TryParseId(id, out var key))
+			{
+				scope.AddRow(id, key, time, size, (EventType)type, folder);
+				return;
+			}
+			scope.Add(new EventMessage
+			{
+				Time = time, Id = Unescape(id.ToString()), FolderId = folder, Type = (EventType)type, Size = size
+			}, persisted: true);
+		}
+
+		private static void WriteLine(StreamWriter writer, EventMessage item)
+		{
+			Span<char> buffer = stackalloc char[40];
+			item.Time.TryFormat(buffer, out int n, "O", CultureInfo.InvariantCulture);
+			writer.Write(buffer.Slice(0, n));
+			writer.Write(';');
+			writer.Write(Escape(item.Id));
+			writer.Write(';');
+			writer.Write(Escape(item.FolderId));
+			writer.Write(';');
+			((int)item.Type).TryFormat(buffer, out n, default, CultureInfo.InvariantCulture);
+			writer.Write(buffer.Slice(0, n));
+			writer.Write(';');
+			item.Size.TryFormat(buffer, out n, default, CultureInfo.InvariantCulture);
+			writer.WriteLine(buffer.Slice(0, n));
 		}
 
 		private static readonly char[] EscapedChars = { '%', ';', '\r', '\n' };

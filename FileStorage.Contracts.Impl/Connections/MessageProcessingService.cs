@@ -5,14 +5,14 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.IO;
 
 namespace FileStorage.Contracts.Impl.Connections
 {
 	public sealed class MessageProcessingService : IMessageProcessingService
 	{
 		/// <summary>
-		/// Наибольший файл, который можно прочитать по TCP целиком (без Length). Ответ с файлом в base64
-		/// занимает в памяти около 2,4 размера файла; файлы больше читаются частями (Offset/Length).
+		/// Наибольший файл, который можно прочитать по TCP целиком (без Length). Файлы большего размера читаются частями.
 		/// </summary>
 		public const long MaxWholeFileReadSize = 16 * 1024 * 1024;
 
@@ -102,16 +102,58 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 
 		// Сетевой цикл отправляет ответ до чтения следующей команды.
-		internal TcpCommonMessage ProcessCommand(string command, IWebSocketContainer from)
+		internal TcpCommonMessage ProcessCommand((string Json, byte[] Content) command, IWebSocketContainer from, out Stream content, out int count)
 		{
+			content = null;
+			count = 0;
 			TcpCommonMessage message = null;
 			try
 			{
-				message = MapData(command);
-				return ProcessSingleCommand(from, message);
+				message = MapData(command.Json);
+				if (command.Content != null && message.WriteCommand != null)
+					message.WriteCommand.Content = command.Content;
+				var read = message.ReadCommand;
+				if (message.Type != TcpMessageType.Read || read == null ||
+					(string.IsNullOrEmpty(read.FolderId) && string.IsNullOrEmpty(read.FileId)))
+					return ProcessSingleCommand(from, message);
+
+				bool partial = read.Length > 0;
+				if (!partial && WholeReadError(from, message) is { } error)
+					return error;
+
+				content = string.IsNullOrEmpty(read.FolderId)
+					? _fileStorageService.GetStream(read.FileId, read.StorageName)
+					: _folderStorageService.GetStream(GetFolderStorageInfo(read));
+				read.IsPartial = partial;
+				read.Content = null;
+				if (content != null)
+				{
+					long offset = partial ? read.Offset : 0;
+					if (offset < 0)
+						throw new ArgumentOutOfRangeException(nameof(read.Offset));
+					long available = Math.Max(0, content.Length - offset);
+					long length = partial ? Math.Min(read.Length, available) : available;
+					if (!partial && length > MaxWholeFileReadSize)
+						throw new IOException("File size changed during read");
+					if (length > (int.MaxValue / 4L) * 3)
+						throw new IOException("Requested range exceeds TCP frame capacity");
+					count = (int)length;
+					if (count > 0)
+						content.Position = offset;
+					read.Content = Array.Empty<byte>();
+					LogLargeContent(from, message, "Read", count);
+				}
+				return new TcpCommonMessage
+				{
+					RequestId = message.RequestId, Type = message.Type, ReadCommand = read,
+					WriteCommand = message.WriteCommand
+				};
 			}
 			catch (Exception ex)
 			{
+				content?.Dispose();
+				content = null;
+				count = 0;
 				return CommandError(message, ex);
 			}
 		}

@@ -5,6 +5,20 @@ namespace FileStorage.Core.Helpers
 {
 	public static class StreamHelper
 	{
+		// Между блоками Windows может кратковременно блокировать временный файл.
+		// Повторяем только открытие, никогда не повторяем запись уже принятых данных.
+		internal static FileStream OpenAppend(string path)
+		{
+			for (int attempt = 0; ; attempt++)
+			{
+				try { return File.Open(path, FileMode.Append); }
+				catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020) && attempt < 4)
+				{
+					System.Threading.Thread.Sleep(2 << attempt);
+				}
+			}
+		}
+
 		public static void CopyStream(Stream instream, Stream outstream)
 		{
 			instream.CopyTo(outstream);

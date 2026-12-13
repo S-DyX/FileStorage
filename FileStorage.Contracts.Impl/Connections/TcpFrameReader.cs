@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.Json;
 
 namespace FileStorage.Contracts.Impl.Connections
 {
@@ -33,13 +34,54 @@ namespace FileStorage.Contracts.Impl.Connections
 		/// <summary>
 		/// Добавляет прочитанные байты и возвращает команды из всех полностью полученных кадров
 		/// </summary>
-		public List<string> Append(byte[] data, int count)
+		public List<string> Append(byte[] data, int count) =>
+			Append(data, count, static (buffer, offset, length) => Encoding.UTF8.GetString(buffer, offset, length));
+
+		internal List<(string Json, byte[] Content)> AppendRequests(byte[] data, int count) =>
+			Append(data, count, ParseRequest);
+
+		private static (string Json, byte[] Content) ParseRequest(byte[] buffer, int offset, int length)
+		{
+			// Для обычного Write декодируем только Content, остальное по-прежнему
+			// разбирает Json.NET. Не меняем кадр до успешного разбора Base64.
+			var body = buffer.AsSpan(offset, length);
+			if (length > 1024)
+			{
+				try
+				{
+					var reader = new Utf8JsonReader(body);
+					bool write = false;
+					while (reader.Read())
+					{
+						if (reader.TokenType != JsonTokenType.PropertyName)
+							continue;
+						if (reader.CurrentDepth == 1)
+							write = reader.ValueTextEquals("WriteCommand");
+						if (!write || reader.CurrentDepth != 2 || !reader.ValueTextEquals("Content"))
+							continue;
+						if (reader.Read() && reader.TokenType == JsonTokenType.String &&
+							reader.TryGetBytesFromBase64(out var bytes))
+						{
+							int start = (int)reader.TokenStartIndex + 1;
+							int end = (int)reader.BytesConsumed - 1;
+							body.Slice(end).CopyTo(body.Slice(start));
+							return (Encoding.UTF8.GetString(body.Slice(0, length - end + start)), bytes);
+						}
+						break;
+					}
+				}
+				catch (JsonException) { /* Сохраняем обработку ошибок в MapData. */ }
+			}
+			return (Encoding.UTF8.GetString(body), null);
+		}
+
+		private List<T> Append<T>(byte[] data, int count, Func<byte[], int, int, T> parse)
 		{
 			EnsureCapacity(_count + count);
 			Buffer.BlockCopy(data, 0, _buffer, _count, count);
 			_count += count;
 
-			var commands = new List<string>();
+			var commands = new List<T>();
 			var position = 0;
 			while (true)
 			{
@@ -74,8 +116,8 @@ namespace FileStorage.Contracts.Impl.Connections
 					continue;
 				}
 
-				var command = Encoding.UTF8.GetString(_buffer, position + HeaderSize, size);
-				if (!string.IsNullOrWhiteSpace(command))
+				var command = parse(_buffer, position + HeaderSize, size);
+				if (command is string text ? !string.IsNullOrWhiteSpace(text) : size != 0)
 					commands.Add(command);
 				position = end + 1;
 			}

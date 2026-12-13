@@ -64,13 +64,13 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		public void SaveBytes(string fileId, byte[] bytes, string storageName, string sessionId)
 		{
 			// fileId — внутренний id; раньше он хешировался ещё раз, и файл сохранялся под другим id
-			Write(fileId, storageName, bytes, true, sessionId);
+			TcpTransfer.Upload(_client, fileId, null, storageName, sessionId, bytes);
 		}
 
 		public void SaveBytes(string fileId, string storageName, Stream stream, string sessionId)
 		{
 			// fileId — внутренний id, без повторного хеширования
-			stream.WriteChunks(64 * 1024, (chunk, close) => Write(fileId, storageName, chunk, close, sessionId));
+			TcpTransfer.Upload(_client, fileId, null, storageName, sessionId, stream);
 		}
 
 		public void WriteToStream(string fileId, string storageName, Stream stream)
@@ -108,36 +108,9 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		public void Write(string externalFileId, string storageName, byte[] bytes, string sessionId)
 		{
 			var fileId = externalFileId.GetSha1Hash();
-			Write(fileId, storageName, bytes, true, sessionId);
+			TcpTransfer.Upload(_client, fileId, null, storageName, sessionId, bytes);
 		}
 
-		/// <summary>
-		/// <see cref="IFolderStorageRestService.Write(string,string,string,System.IO.Stream,string)"/>
-		/// </summary> 
-		/// <param name="fileId">internal FS id</param>
-		/// <param name="storageName"></param>
-		/// <param name="bytes"></param>
-		/// <param name="close"></param>
-		/// <param name="sessionId"></param>
-		private void Write(string fileId, string storageName, byte[] bytes, bool close, string sessionId)
-		{
-			var tcpCommonMessage = new TcpCommonMessage()
-			{
-				RequestId = Guid.NewGuid().ToString(),
-				Type = TcpMessageType.Write,
-				WriteCommand = new WriteMessage()
-				{
-					FileId = fileId,
-					StorageName = storageName,
-					Content = bytes,
-					IsClose = close,
-					SessionId = sessionId
-				}
-			};
-			var data = _client.SendReceive(tcpCommonMessage);
-			// раньше ответ не проверялся, и ошибка записи терялась
-			TcpResponse.EnsureOk(data, "write");
-		}
 
 
 		/// <summary>
@@ -285,7 +258,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			var fileId = externalFileId.GetSha1Hash();
 			// Блоки по 64 КБ, у последнего — признак закрытия. Раньше при размере потока, кратном блоку,
 			// файл не закрывался, а каждый блок копировался через Take().ToArray().
-			stream.WriteChunks(64 * 1024, (chunk, close) => Write(fileId, storageName, chunk, close, sessionId));
+			TcpTransfer.Upload(_client, fileId, null, storageName, sessionId, stream);
 		}
 		
 		/// <summary>
@@ -345,7 +318,9 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			{
 				var size = GetSize(fileId, storageName);
 
-				var result = new InternalFileStream(Read, size, externalFileId, storageName);
+				var result = new InternalFileStream(
+					(id, offset, count, name) => GetBytes(id, offset, Math.Min(count, TcpResponse.ReadChunkSize), name),
+					size, fileId, storageName);
 
 
 				return result;

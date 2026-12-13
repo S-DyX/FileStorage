@@ -88,9 +88,6 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				RequestId = Guid.NewGuid().ToString(),
 				Type = TcpMessageType.OpenConnection,
 			};
-
-			// после переподключения недочитанные кадры прежнего соединения не нужны
-			_frameReader.Clear();
 			var bytes = authMessage.GetCommonMessage();
 			_clientSocket.Client.SendBytes(bytes);
 			// ждём ответ именно на рукопожатие
@@ -98,29 +95,27 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		}
 		private DateTime _lastSend = DateTime.UtcNow;
 
-		// кадры ответов, полученные частично, дочитываются при следующем Receive
-		private readonly TcpFrameReader _frameReader = new TcpFrameReader();
 		public TcpCommonMessage GetMessage(string requestId, int timeout = 10000)
 		{
-			// Читаем кадры, пока не придёт ответ именно на этот запрос. Раньше разбирался только первый кадр,
-			// и кадр считался полным раньше времени: запоздавший ответ на прерванный запрос или неполный кадр
-			// давали null вместо ответа.
-			var deadline = DateTime.UtcNow.AddMilliseconds(timeout);
-			while (true)
+			var socket = _clientSocket?.Client ?? throw new TimeoutException();
+			using var reader = new TcpFrameReader(socket, timeout);
+			try
 			{
-				var remaining = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
-				if (remaining <= 0)
-					throw new TimeoutException();
-				var bytes = Receive(remaining);
-				foreach (var command in _frameReader.Append(bytes, bytes.Length))
+				while (true)
 				{
-					var message = JsonConvert.DeserializeObject<TcpCommonMessage>(command);
+					var message = reader.Read();
 					if (message != null && message.RequestId == requestId)
 						return message;
 				}
 			}
+			catch
+			{
+				// После обрыва посреди Base64 продолжать с середины кадра нельзя.
+				if (reader.InFrame)
+					Disconnect();
+				throw;
+			}
 		}
-
 
 		public void Connect(bool retry = true)
 		{
@@ -161,7 +156,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				Auth();
 			}
 
-			Send(JsonConvert.SerializeObject(message));
+			if (message?.Type == TcpMessageType.Write && message.WriteCommand?.Content?.Length <= 64 * 1024)
+			{
+				lock (_clientSocket.Client)
+					TcpTransfer.SendFrame(_clientSocket.GetStream(), message);
+				_lastSend = DateTime.UtcNow;
+			}
+			else
+				Send(JsonConvert.SerializeObject(message));
 			EventSentMessage?.Invoke(message);
 		}
 
@@ -215,7 +217,6 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			_ping = null;
 			_clientSocket?.Dispose();
 			_clientSocket = null;
-			_frameReader.Clear();
 		}
 
 		public void Stop()

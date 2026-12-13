@@ -213,12 +213,9 @@ namespace FileStorage.Contracts.Impl.Connections
 					if (received == 0 || !IsRun())
 						break;
 
-					var commands = reader.Append(buffer, received);
-					if (commands.Count == 0)
-						continue;
-
 					if (_messageProcessingService is MessageProcessingService service)
 					{
+						var commands = reader.AppendRequests(buffer, received);
 						foreach (var command in commands)
 						{
 							if (!IsRun())
@@ -229,6 +226,9 @@ namespace FileStorage.Contracts.Impl.Connections
 					else
 					{
 						// Сторонние реализации сохраняют прежний контракт обработки пачки.
+						var commands = reader.Append(buffer, received);
+						if (commands.Count == 0)
+							continue;
 						var response = _messageProcessingService.Process(commands, this);
 						if (response?.Bytes != null)
 							await _stream.WriteAsync(response.Bytes.AddHeader()).ConfigureAwait(false);
@@ -247,11 +247,17 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 		}
 
-		private async ValueTask ReplyAsync(MessageProcessingService service, string command)
+		private async ValueTask ReplyAsync(MessageProcessingService service, (string Json, byte[] Content) command)
 		{
-			var reply = service.ProcessCommand(command, this);
+			var reply = service.ProcessCommand(command, this, out var content, out var count);
+			using var input = content;
 			if (reply == null)
 				return;
+			if (count > 0)
+			{
+				await TcpReadFrame.WriteAsync(_stream, reply, input, count).ConfigureAwait(false);
+				return;
+			}
 			using var frame = SocketExt.SerializeFrame(reply, EstimateFrameSize(reply));
 			await _stream.WriteAsync(frame.GetBuffer().AsMemory(0, (int)frame.Length)).ConfigureAwait(false);
 		}

@@ -60,48 +60,10 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 		}
 
-
-		/// <summary>
-		/// <see cref="IFolderStorageRestService.Write(string,string,string,byte[],string)"/>
-		/// </summary>
-		/// <param name="externalFolderId">folder id from your system</param>
-		/// <param name="externalFileId">file id from your system</param>
-		/// <param name="bytes"></param>
-		/// <param name="storageName"></param>
-		/// <param name="sessionId"></param>
+		/// <inheritdoc />
 		public void Write(string externalFolderId, string externalFileId, string storageName, byte[] bytes, string sessionId)
 		{
-			Write(externalFolderId, externalFileId, storageName, bytes, true, sessionId);
-		}
-
-		/// <summary>
-		/// <see cref="IFolderStorageRestService.Write(string,string,string,System.IO.Stream,string)"/>
-		/// </summary>
-		/// <param name="externalFolderId">folder id from your system</param>
-		/// <param name="externalFileId">file id from your system</param>
-		/// <param name="storageName"></param>
-		/// <param name="bytes"></param>
-		/// <param name="close"></param>
-		/// <param name="sessionId"></param>
-		private void Write(string externalFolderId, string externalFileId, string storageName, byte[] bytes, bool close, string sessionId)
-		{
-			var tcpCommonMessage = new TcpCommonMessage()
-			{
-				RequestId = Guid.NewGuid().ToString(),
-				Type = TcpMessageType.Write,
-				WriteCommand = new WriteMessage()
-				{
-					FileId = externalFileId.GetSha1Hash(),
-					FolderId = externalFolderId.GetSha1Hash(),
-					StorageName = storageName,
-					Content = bytes,
-					IsClose = close,
-					SessionId = sessionId
-				}
-			};
-			var data = _client.SendReceive(tcpCommonMessage);
-			// раньше ответ не проверялся, и ошибка записи терялась
-			TcpResponse.EnsureOk(data, "write");
+			TcpTransfer.Upload(_client, externalFileId.GetSha1Hash(), externalFolderId.GetSha1Hash(), storageName, sessionId, bytes);
 		}
 
 		/// <summary>
@@ -222,7 +184,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			// Блоки по 64 КБ, у последнего — признак закрытия. Раньше при размере потока, кратном блоку,
 			// файл не закрывался, а каждый блок копировался через Take().ToArray().
-			stream.WriteChunks(64 * 1024, (chunk, close) => Write(externalFolderId, externalFileId, storageName, chunk, close, sessionId));
+			TcpTransfer.Upload(_client, externalFileId.GetSha1Hash(), externalFolderId.GetSha1Hash(), storageName, sessionId, stream);
 		}
 
 		/// <summary>

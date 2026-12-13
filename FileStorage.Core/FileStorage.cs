@@ -188,7 +188,7 @@ namespace FileStorage.Core
 				{
 					// запрос может только закрывать файл, без данных
 					var bytes = request.Bytes ?? Array.Empty<byte>();
-					using (var outstream = File.Open(tempFileName, FileMode.Append))
+					using (var outstream = StreamHelper.OpenAppend(tempFileName))
 					{
 						outstream.Write(bytes, (int)0, bytes.Length);
 						outstream.Close();
@@ -215,64 +215,12 @@ namespace FileStorage.Core
 		/// <param name="date"></param>
 		public void ClearTtl(DateTime date)
 		{
-			using var batch = _log.BeginBatch(rewrite: true);
 			_localLogger?.Info($"TTL Start:{date}");
-			// Порядок событий для удаления не важен: сортировка и ToList давали ещё три полные копии журнала.
-			var files = _log.GetAll();
-			var save = new List<EventMessage>();
-			// Журнал хранит последнее событие файла по каждому месяцу, поэтому у одного id может быть старая
-			// запись о сохранении и свежая — о повторном сохранении. Без этих проверок файл удалялся
-			// по старой записи, хотя был сохранён заново после даты TTL.
-			var freshSavedIds = new HashSet<string>(StringComparer.Ordinal);
-			var lastDeleted = new Dictionary<string, DateTime>(StringComparer.Ordinal);
-			foreach (var file in files)
+			_log.ClearExpired(date, folders: false, item =>
 			{
-				if (file.Time > date)
-				{
-					// свежие записи оставляем и в журнале, и на диске
-					save.Add(file);
-					if (file.Type == EventType.FileSave)
-						freshSavedIds.Add(file.Id);
-				}
-				if (IsDeleteEvent(file.Type)
-					&& (!lastDeleted.TryGetValue(file.Id, out var deletedTime) || file.Time > deletedTime))
-				{
-					lastDeleted[file.Id] = file.Time;
-				}
-			}
-
-			var processed = new HashSet<string>(StringComparer.Ordinal);
-			foreach (var file in files)
-			{
-				if (file.Time > date)
-					continue;
-
-				// события удаления повторно не обрабатываем
-				if (IsDeleteEvent(file.Type) || file.Type == EventType.Unknown)
-					continue;
-
-				// файл сохранён заново после даты TTL
-				if (freshSavedIds.Contains(file.Id))
-					continue;
-
-				// файл уже удалён после этой записи
-				if (lastDeleted.TryGetValue(file.Id, out var deletedTime) && deletedTime >= file.Time)
-					continue;
-
-				// у id может быть несколько старых записей (по разным месяцам) — удаляем один раз
-				if (!processed.Add(file.Id))
-					continue;
-
-				_localLogger?.Info("TTL:" + file.Id);
-				Delete(file.Id);
-			}
-			_log.Rewrite(save, DateTime.UtcNow);
-			DeleteExpiredFiles(date, save);
-		}
-
-		private static bool IsDeleteEvent(EventType type)
-		{
-			return type == EventType.FileDelete || type == EventType.FileMoveDelete;
+				Delete(item.Id);
+				_localLogger?.Info("TTL:" + item.Id);
+			}, DeleteExpiredFiles, 1);
 		}
 
 		public void Drop()
@@ -597,11 +545,10 @@ namespace FileStorage.Core
 		/// Удаляет с диска файлы старше date, о которых нет свежих записей в журнале (например, записанные
 		/// до появления журнала), а также временные файлы и архивы журнала старше date.
 		/// </summary>
-		private void DeleteExpiredFiles(DateTime date, List<EventMessage> freshEvents)
+		private void DeleteExpiredFiles(DateTime date, Func<string, bool> hasFreshSave)
 		{
 			// Файлы со свежими записями не трогаем: при повторном сохранении того же содержимого
 			// файл не перезаписывается и сохраняет старую дату на диске.
-			var freshIds = new HashSet<string>(freshEvents.Where(x => x.Type == EventType.FileSave).Select(x => x.Id));
 			var logDirectory = GetLogDirectory();
 			var depthFileName = GetDepthFileName();
 			foreach (var file in Directory.EnumerateFiles(_rootDirectory, "*", SearchOption.AllDirectories))
@@ -616,7 +563,7 @@ namespace FileStorage.Core
 					continue;
 				var isStorageFile = !file.StartsWith(logDirectory, PathComparison) && !file.EndsWith(".tmp", PathComparison);
 				var id = FileArchive.GetStoredName(fileInfo.Name);
-				if (isStorageFile && freshIds.Contains(id))
+				if (isStorageFile && hasFreshSave(id))
 					continue;
 				try
 				{

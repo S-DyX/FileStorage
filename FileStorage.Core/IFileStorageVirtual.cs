@@ -90,84 +90,6 @@ namespace FileStorage.Core
 	}
 
 	/// <summary>
-	/// Список файлов с добавлением, проверкой и удалением за O(1).
-	/// При удалении на место удалённого элемента ставится последний, поэтому порядок элементов не сохраняется.
-	/// </summary>
-	internal sealed class IndexedFileList
-	{
-		private readonly List<string> _items;
-		private readonly Dictionary<string, int> _index;
-
-		public IndexedFileList(int capacity)
-		{
-			_items = new List<string>(capacity);
-			_index = new Dictionary<string, int>(capacity);
-		}
-
-		public int Count
-		{
-			get { return _items.Count; }
-		}
-
-		public bool Contains(string item)
-		{
-			return _index.ContainsKey(item);
-		}
-
-		public bool Add(string item)
-		{
-			if (_index.ContainsKey(item))
-				return false;
-			_index.Add(item, _items.Count);
-			_items.Add(item);
-			return true;
-		}
-
-		public bool Remove(string item)
-		{
-			int position;
-			if (!_index.TryGetValue(item, out position))
-				return false;
-			var lastPosition = _items.Count - 1;
-			var last = _items[lastPosition];
-			_items[position] = last;
-			_index[last] = position;
-			_items.RemoveAt(lastPosition);
-			_index.Remove(item);
-			return true;
-		}
-
-		public List<string> RemoveAll(Func<string, bool> predicate)
-		{
-			var removed = _items.Where(predicate).ToList();
-			if (removed.Count == 0)
-				return removed;
-			_items.RemoveAll(x => predicate(x));
-			_index.Clear();
-			for (var i = 0; i < _items.Count; i++)
-			{
-				_index.Add(_items[i], i);
-			}
-			return removed;
-		}
-
-		public List<string> GetRange(int offset, int count)
-		{
-			if (offset < 0)
-				offset = 0;
-			if (count <= 0 || offset >= _items.Count)
-				return new List<string>();
-			return _items.GetRange(offset, Math.Min(count, _items.Count - offset));
-		}
-
-		public void Clear()
-		{
-			_items.Clear();
-			_index.Clear();
-		}
-	}
-
-	/// <summary>
 	/// <see cref="IFileStorageVirtual"/>
 	/// </summary>
 	public sealed class FileStorageVirtual : IFileStorageVirtual
@@ -175,7 +97,7 @@ namespace FileStorage.Core
 		// Все известные файлы: служит и проверкой «файл существует», и источником для GetCount/GetFileNames.
 		// Раньше в Core каждый файл дополнительно лежал в MemoryCache (сотни байт на запись), а все каталоги —
 		// в отдельном кеше, который ни для чего не использовался.
-		private readonly IndexedFileList _files;
+		private readonly CompactIndex<byte> _files;
 		// корни хранилищ, уже обойдённые при подсчёте файлов (GetCount(rootDirectory))
 		private readonly HashSet<string> _countedDirectories = new HashSet<string>();
 		private readonly object _syncDirectory = new object();
@@ -187,7 +109,7 @@ namespace FileStorage.Core
 		/// </summary>
 		public FileStorageVirtual(int capacity = 20000)
 		{
-			_files = new IndexedFileList(capacity);
+			_files = new CompactIndex<byte>(capacity, paths: true);
 		}
 
 		/// <summary>
@@ -200,7 +122,7 @@ namespace FileStorage.Core
 			var key = GetKey(fileName);
 			lock (_sync)
 			{
-				if (_files.Contains(key))
+				if (_files.Find(key) >= 0)
 					return true;
 			}
 
@@ -229,7 +151,7 @@ namespace FileStorage.Core
 		{
 			lock (_sync)
 			{
-				_files.Add(GetKey(fileName));
+				_files.GetOrAdd(GetKey(fileName), out _);
 			}
 		}
 		/// <summary>
@@ -289,7 +211,12 @@ namespace FileStorage.Core
 		{
 			lock (_sync)
 			{
-				return _files.GetRange(offset, count);
+				offset = Math.Max(0, offset);
+				int length = Math.Max(0, Math.Min(count, _files.Count - offset));
+				var result = new List<string>(length);
+				for (int i = 0; i < length; i++)
+					result.Add(_files[offset + i].Key.ToString());
+				return result;
 			}
 		}
 
@@ -375,7 +302,7 @@ namespace FileStorage.Core
 		{
 			lock (_sync)
 			{
-				_files.RemoveAll(f => f.StartsWith(directory, StringComparison.Ordinal));
+				_files.RemovePrefix(directory);
 			}
 			lock (_syncDirectory)
 			{

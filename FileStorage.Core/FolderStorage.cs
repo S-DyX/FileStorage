@@ -192,7 +192,7 @@ namespace FileStorage.Core
 					// запрос может только закрывать файл, без данных
 					var bytes = request.Bytes ?? Array.Empty<byte>();
 
-					using (var outstream = File.Open(tempFileName, FileMode.Append))
+					using (var outstream = StreamHelper.OpenAppend(tempFileName))
 					{
 						outstream.Write(bytes, (int)0, bytes.Length);
 						outstream.Close();
@@ -219,76 +219,12 @@ namespace FileStorage.Core
 		/// <param name="date"></param>
 		public void ClearTtl(DateTime date)
 		{
-			using var batch = _log.BeginBatch(rewrite: true);
 			_localLogger?.Info($"TTL Start:{date}");
-			// События всё равно обрабатываются параллельно, без порядка: сортировка и ToList давали ещё три полные копии журнала.
-			var files = _log.GetAll();
-			// удаления: обычные и удаление из старой папки при переносе
-			var deletedById = files
-				.Where(x => x.Type == EventType.FileDelete || x.Type == EventType.FileMoveDelete)
-				.ToLookup(x => x.Id);
-			// Журнал хранит последнее событие файла по каждому месяцу, поэтому у файла может быть старая запись
-			// о сохранении и свежая — о повторном сохранении в ту же папку. Раньше файл удалялся по старой записи.
-			var freshSaved = new HashSet<string>(
-				files.Where(x => x.Time > date && x.Type == EventType.FileSave && !string.IsNullOrEmpty(x.FolderId))
-					.Select(x => GetTtlKey(x.FolderId, x.Id)),
-				StringComparer.Ordinal);
-			var save = new List<EventMessage>();
-			var foundAny = false;
-			Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = MaxIoParallelism }, file =>
+			_log.ClearExpired(date, folders: true, item =>
 			{
-				if (file.Time > date)
-				{
-					lock (save)
-					{
-						save.Add(file);
-					}
-					return;
-				}
-
-				foundAny = true;
-				switch (file.Type)
-				{
-					case EventType.FileDelete:
-					case EventType.FileMoveDelete:
-					case EventType.Unknown:
-						return;
-				}
-
-				// файл позже удалён из этой папки (событие без папки — из старых журналов — относится к любой папке)
-				if (deletedById[file.Id].Any(x => x.Time > file.Time && (string.IsNullOrEmpty(x.FolderId) || x.FolderId == file.FolderId)))
-				{
-					return;
-				}
-
-				if (string.IsNullOrEmpty(file.FolderId))
-				{
-					_localLogger?.Info($"File not found:{file.Id}");
-					return;
-				}
-
-				// файл сохранён в эту папку заново после даты TTL
-				if (freshSaved.Contains(GetTtlKey(file.FolderId, file.Id)))
-				{
-					return;
-				}
-
-				Delete(new FolderStorageInfo()
-				{
-					FileId = file.Id,
-					FolderId = file.FolderId,
-					StorageName = _name
-				});
-				_localLogger?.Info("TTL:" + file.Id);
-			});
-			if (foundAny)
-				_log.Rewrite(save, DateTime.UtcNow);
-			DeleteExpiredFiles(date, save);
-		}
-
-		private static string GetTtlKey(string folderId, string fileId)
-		{
-			return folderId + "/" + fileId;
+				Delete(new FolderStorageInfo { FileId = item.Id, FolderId = item.FolderId, StorageName = _name });
+				_localLogger?.Info("TTL:" + item.Id);
+			}, DeleteExpiredFiles, MaxIoParallelism);
 		}
 
 		public void Drop()
@@ -666,11 +602,10 @@ namespace FileStorage.Core
 		/// Удаляет с диска файлы старше date, о которых нет свежих записей в журнале (например, записанные
 		/// до появления журнала), а также временные файлы и архивы журнала старше date.
 		/// </summary>
-		private void DeleteExpiredFiles(DateTime date, List<EventMessage> freshEvents)
+		private void DeleteExpiredFiles(DateTime date, Func<string, bool> hasFreshSave)
 		{
 			// Файлы со свежими записями не трогаем: при повторном сохранении того же содержимого
 			// файл не перезаписывается и сохраняет старую дату на диске.
-			var freshIds = new HashSet<string>(freshEvents.Where(x => x.Type == EventType.FileSave).Select(x => x.Id));
 			var logDirectory = GetLogDirectory();
 			var depthFileName = GetDepthFileName();
 			foreach (var file in Directory.EnumerateFiles(_rootDirectory, "*", SearchOption.AllDirectories))
@@ -685,7 +620,7 @@ namespace FileStorage.Core
 					continue;
 				var isStorageFile = !file.StartsWith(logDirectory, PathComparison) && !file.EndsWith(".tmp", PathComparison);
 				var id = FileArchive.GetStoredName(fileInfo.Name);
-				if (isStorageFile && freshIds.Contains(id))
+				if (isStorageFile && hasFreshSave(id))
 					continue;
 				try
 				{
