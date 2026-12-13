@@ -184,11 +184,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			if (size <= 0)
 				return null;
 
-			var client = ClientFactory.CreateClient();
-			var url = RestHelper.WithName($"{_apiV1}getbytes?folderId={externalFolderId.GetSha1Hash()}&fileId={externalFileId.GetSha1Hash()}&offset={offset}&count={size}", storageName);
-			var str = RestHelper.GetString(client, url);
-			var data = JsonConvert.DeserializeObject<GetBytesResult>(str);
-			return data?.Bytes;
+			return HttpRangeReader.Read(ClientFactory.CreateClient(), _apiV1, $"folderId={externalFolderId.GetSha1Hash()}&fileId={externalFileId.GetSha1Hash()}", storageName, offset, size);
 		}
 		public bool Delete(string externalFolderId, string externalFileId, string storageName)
 		{

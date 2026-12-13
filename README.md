@@ -250,6 +250,13 @@ folders.Write("document-42", "scan.pdf", "attachments", File.ReadAllBytes("scan.
 var size = folders.GetSize("document-42", "scan.pdf", "attachments");
 ```
 
+For partial reads, `FileStorageRestService.GetBytes` and the offset overload of
+`FolderStorageRestService.Read` send one GET to `stream` with a byte range.
+The client checks HTTP 206 and reads binary data directly into the result array.
+A read past EOF returns an empty array. A missing file returns `null`.
+If the server ignores Range (200) or returns 404 or 405, the client tries the
+legacy JSON/Base64 `getbytes` route once within the same timeout.
+
 Full downloads use one GET to `stream`. On HTTP 404 or 405 the client checks the size and
 uses the legacy `getbytes` route if the file exists. The concrete REST clients support
 asynchronous downloads with cancellation.
@@ -284,7 +291,7 @@ the SHA-256 chain of the acknowledged prefix and skips its remaining blocks. A
 non-seekable input needs temporary disk space for one block. Caller streams stay open.
 Empty streams are skipped.
 
-Server 6.0.21 stores pending blocks and receipts in `RootDirectory/.fs-http-v1`.
+Server 6.0.21 and later store pending blocks and receipts in `RootDirectory/.fs-http-v1`.
 Keep this directory on the same filesystem as the target files. A single server
 process holds an exclusive writer lock for the root. Preserve the directory across
 restarts. On first use of a recovered upload, the server verifies its SHA-256 chain.
@@ -299,6 +306,15 @@ or wait for space before resuming the same session. Small metadata files, filesy
 overhead, client buffers and published files are outside this budget. Uncompressed
 publication moves the staged file directly. Compression can still create an archive.
 An initial 404 or 405 selects the legacy savebytes route without retry or resume.
+
+Starting with 6.0.22 the server stores receipts for single-block uploads up to
+64 KiB in `receipts.v1` in the session directory. Keep it with the other session
+files. The receipt file uses up to 48 MiB outside the payload budget. Version
+6.0.21 cannot read this format. `FILESTORAGE_HttpUploadSmallParallel` limits
+concurrent small upload disk operations (default 2, range 1–512). The overall
+`FILESTORAGE_HttpUploadParallel` limit still applies. The server retries opening
+a temporarily locked file. If contention persists, HTTP 503 allows the same
+block to be retried with its original offset and session ID.
 
 The built-in client allows 10 seconds for connection, 60 seconds without transfer
 progress and 120 seconds for acknowledgement. The overall timeout is disabled by

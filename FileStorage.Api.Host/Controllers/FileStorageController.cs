@@ -111,8 +111,8 @@ namespace FileStorage.Api.Host.Controllers
 			var name = GetFsName();
 			if (string.IsNullOrEmpty(name)) name = "Default";
 			string id = Request.Query["id"];
-			return sessions.Receive(Request, factory.Settings, name, null, id, (source, reserve, token) =>
-				((Core.FileStorage)factory.Create(name)).PublishHttpAsync(source, id, reserve, token));
+			return sessions.Receive(Request, factory.Settings, name, null, id, (source, reserve, header, token) =>
+				((Core.FileStorage)factory.Create(name)).PublishHttpAsync(source, id, reserve, header, token));
 		}
 
 		[HttpPost]

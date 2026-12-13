@@ -6,7 +6,7 @@ using Xunit;
 
 namespace FileStorage.Tests;
 
-public class HttpStorageTests
+public partial class HttpStorageTests
 {
     private static readonly RestClientResponseSettings Settings = new() { Host = "http://localhost:11580/" };
 
@@ -14,7 +14,8 @@ public class HttpStorageTests
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Reply;
         public int Count;
-        public HttpClient CreateClient(string name) => new(this, false);
+        public TimeSpan Timeout = TimeSpan.FromSeconds(100);
+        public HttpClient CreateClient(string name) => new(this, false) { Timeout = Timeout };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {

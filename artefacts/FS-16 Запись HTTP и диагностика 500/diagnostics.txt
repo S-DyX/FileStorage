@@ -1,0 +1,10 @@
+[large-before]
+offset=100663296 System.IO.IOException: The process cannot access the file '<session>.part' because it is being used by another process.
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
+   at FileStorage.Api.Host.Services.HttpUploadSessions.Receive(HttpRequest request, IFileStorageSettings settings, String storage, String folder, String id, Func`4 publish) in FileStorage.Api.Host\Services\HttpUploadSessions.cs:line 167
+Unhandled exception. System.Net.Http.HttpRequestException: Response status code does not indicate success: 500 (Internal Server Error).
+[pilot1]
+offset=16777216 System.IO.IOException: The process cannot access the file '<session>.part' because it is being used by another process.
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
+   at FileStorage.Api.Host.Services.HttpUploadSessions.Receive(HttpRequest request, IFileStorageSettings settings, String storage, String folder, String id, Func`4 publish) in FileStorage.Api.Host\Services\HttpUploadSessions.cs:line 134
+Unhandled exception. System.Net.Http.HttpRequestException: Response status code does not indicate success: 500 (Internal Server Error).

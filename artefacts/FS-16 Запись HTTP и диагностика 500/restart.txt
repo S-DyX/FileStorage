@@ -1,0 +1,7 @@
+accepted_offset=0
+accepted_offset=8388608
+interrupt pid=11544 parts=1
+accepted_offset=0
+accepted_offset=16777216
+verified=17825792
+resume pid=17388 parts=0

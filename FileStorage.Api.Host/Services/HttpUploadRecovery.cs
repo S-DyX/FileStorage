@@ -28,10 +28,10 @@ namespace FileStorage.Api.Host.Services
                 _directory = directory;
                 _lease = new FileStream(Path.Combine(directory, "writer.lock"), FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
-                try { Recover(); }
+                try { OpenReceipts(); Recover(); }
                 catch
                 {
-                    _lease.Dispose();
+                    CloseFiles();
                     _lease = null;
                     _sessions.Clear();
                     _pending = 0;
@@ -43,12 +43,12 @@ namespace FileStorage.Api.Host.Services
 
         private static void Save(string path, Checkpoint value)
         {
-            using (var stream = new FileStream(path + ".new", FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, value);
-                stream.Flush(true);
-            }
-            File.Move(path + ".new", path + (value.Complete ? ".done" : ".json"), true);
+            // A final intent is only valid after .part disappears. Until then recovery
+            // always uses the previous .json, even if the .done write was interrupted.
+            using (var stream = new FileStream(path + (value.Complete ? ".done" : ".new"),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.WriteThrough))
+                stream.Write(JsonSerializer.SerializeToUtf8Bytes(value));
+            if (!value.Complete) File.Move(path + ".new", path + ".json", true);
         }
 
         private static Checkpoint Read(string path, bool complete)
@@ -103,7 +103,7 @@ namespace FileStorage.Api.Host.Services
         // Verify restored data once, outside the registry lock. FS-14 sends fixed-size non-final blocks.
         private static async Task<bool> VerifyPrefix(string path, Checkpoint saved, CancellationToken token)
         {
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, 1,
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
             if (file.Length != saved.Offset) return false;
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -130,7 +130,7 @@ namespace FileStorage.Api.Host.Services
 
         private static void Truncate(string path, long offset)
         {
-            using var file = File.Open(path + ".part", FileMode.Open, FileAccess.Write, FileShare.None);
+            using var file = File.Open(path + ".part", FileMode.Open, FileAccess.Write, FileShare.Read);
             if (file.Length > offset)
             {
                 file.SetLength(offset);
@@ -147,29 +147,67 @@ namespace FileStorage.Api.Host.Services
             File.Delete(path + ".part");
         }
 
-        private void Finish(string key, Session state, Checkpoint before)
+        // Keep the accepted prefix (or completion receipt) if a file is temporarily busy.
+        // Rollback can be retried by the next request or sweep without giving up the quota.
+        private static void CleanWorkspace(string path, Checkpoint saved)
+        {
+            if (saved.Complete)
+            {
+                File.Delete(path + ".json");
+                File.Delete(path + ".part.zip.tmp");
+                return;
+            }
+            File.Delete(path + ".new");
+            File.Delete(path + ".done");
+            File.Delete(path + ".part.zip.tmp");
+            Truncate(path, saved.Offset);
+        }
+
+        private void ReleaseReservation(Session state)
+        {
+            long keep = state.Saved is { Complete: false } ? state.Saved.Offset : 0;
+            _reserved -= state.Reserved - keep;
+            state.Reserved = keep;
+        }
+
+        private bool TryRepair(string key, Session state)
+        {
+            if (state.Saved == null) return false;
+            try
+            {
+                CleanWorkspace(Path.Combine(_directory, key), state.Saved);
+                ReleaseReservation(state);
+                state.CleanupPending = false;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+
+        private void Finish(string key, Session state, Checkpoint before, bool touched, bool archive)
         {
             string path = Path.Combine(_directory, key);
             bool cleaned = false;
             try
             {
-                if (state.Saved == null) DeleteFiles(path);
+                if (state.Saved == null)
+                {
+                    ReleaseSlot(state);
+                    if (touched || before != null) DeleteFiles(path);
+                }
                 else if (state.Saved != before)
                 {
                     if (state.Saved.Complete)
                     {
                         if (before != null) File.Delete(path + ".json");
-                        File.Delete(path + ".part.zip.tmp");
+                        if (archive) File.Delete(path + ".part.zip.tmp");
                     }
                 }
-                else if (!before.Complete)
-                {
-                    File.Delete(path + ".new");
-                    File.Delete(path + ".done");
-                    File.Delete(path + ".part.zip.tmp");
-                    Truncate(path, before.Offset);
-                }
+                else if (touched && !before.Complete) CleanWorkspace(path, before);
                 cleaned = true;
+            }
+            catch (IOException ex) when (IsSharingViolation(ex))
+            {
+                // A failed cleanup must not replace the original HTTP response with 500.
             }
             finally
             {
@@ -178,9 +216,7 @@ namespace FileStorage.Api.Host.Services
                     if (before?.Complete != true && state.Saved?.Complete == true) _pending--;
                     if (cleaned)
                     {
-                        long keep = state.Saved is { Complete: false } ? state.Saved.Offset : 0;
-                        _reserved -= state.Reserved - keep;
-                        state.Reserved = keep;
+                        ReleaseReservation(state);
                         if (state.Saved == null)
                         {
                             _sessions.Remove(key);
@@ -189,7 +225,7 @@ namespace FileStorage.Api.Host.Services
                     }
                     else state.CleanupPending = true;
                     state.Busy = false;
-                    if (--_busy == 0 && _disposed) _lease?.Dispose();
+                    if (--_busy == 0 && _disposed) CloseFiles();
                 }
             }
         }
@@ -208,7 +244,12 @@ namespace FileStorage.Api.Host.Services
             try
             {
                 var path = Path.Combine(_directory, key);
-                if (state.Saved?.Complete == true && !state.CleanupPending) File.Delete(path + ".done");
+                if (state.Slot >= 0)
+                {
+                    ReleaseSlot(state);
+                    if (state.CleanupPending) DeleteFiles(path);
+                }
+                else if (state.Saved?.Complete == true && !state.CleanupPending) File.Delete(path + ".done");
                 else DeleteFiles(path);
                 _sessions.Remove(key);
                 if (state.Saved?.Complete != true) _pending--;
@@ -228,7 +269,10 @@ namespace FileStorage.Api.Host.Services
                 var now = DateTime.UtcNow;
                 foreach (var pair in _sessions.Where(p => !p.Value.Busy &&
                     (p.Value.CleanupPending || p.Value.Saved.Expires <= now)).ToArray())
-                    Remove(pair.Key, pair.Value);
+                {
+                    if (pair.Value.Saved == null || pair.Value.Saved.Expires <= now) Remove(pair.Key, pair.Value);
+                    else TryRepair(pair.Key, pair.Value);
+                }
             }
         }
 
@@ -238,7 +282,7 @@ namespace FileStorage.Api.Host.Services
             lock (_sessions)
             {
                 _disposed = true;
-                if (_busy == 0) _lease?.Dispose();
+                if (_busy == 0) CloseFiles();
             }
         }
     }

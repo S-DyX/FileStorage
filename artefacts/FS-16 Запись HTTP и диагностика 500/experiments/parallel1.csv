@@ -1,0 +1,5 @@
+operation,bytes,iterations,posts,peak,ms,allocated_bytes,gen2
+save,65536,48,48,1,205.32,2824448,0
+save,4194304,4,4,1,115.16,3314920,0
+save,104857600,1,13,1,765.78,602880,0
+parallel,65536,512,512,16,3038.62,18965240,0

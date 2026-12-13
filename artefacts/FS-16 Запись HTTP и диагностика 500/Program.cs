@@ -9,8 +9,30 @@ using FileStorage.Core.Interfaces;
 using Service.Registry.Common.Entities;
 using System.Diagnostics;
 
+if (args.SequenceEqual(new[] { "--receipt" }))
+{
+    string directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+    try
+    {
+        foreach (var phase in new[] { "interrupt", "replay" })
+        {
+            var start = new ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { typeof(Program).Assembly.Location, "--receipt", phase, directory }
+            };
+            using var child = Process.Start(start);
+            await child.WaitForExitAsync();
+            if (child.ExitCode != 0) throw new Exception($"Child {phase} failed with {child.ExitCode}");
+            Console.WriteLine($"{phase} pid={child.Id} success");
+        }
+    }
+    finally { Directory.Delete(directory, true); }
+    return;
+}
+bool recovery = args.Length == 3 && args[0] == "--receipt";
 bool stress = args.Contains("--large");
-var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+var root = recovery ? args[2] : Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
 try
 {
     var settings = new FileStorageSettings(root);
@@ -46,6 +68,24 @@ try
     var endpoint = new RestClientResponseSettings { Host = app.Urls.Single() };
     var files = new FileStorageRestService(endpoint);
     var id = new string('a', 40);
+    if (recovery)
+    {
+        var original = new byte[65536];
+        new Random(16).NextBytes(original);
+        if (args[1] == "interrupt")
+        {
+            await files.SaveBytesAsync(id, "bench", new MemoryStream(original), "lost-response");
+            Environment.Exit(0); // Deliberately skip host disposal in this child only.
+        }
+        byte[] replacement = { 7, 8, 9 };
+        await files.SaveBytesAsync(id, "bench", new MemoryStream(replacement), "new-version");
+        await files.SaveBytesAsync(id, "bench", new MemoryStream(original), "lost-response");
+        using var output = new MemoryStream();
+        await files.WriteToStreamAsync(id, "bench", output);
+        if (!replacement.SequenceEqual(output.ToArray())) throw new Exception("Stale replay replaced the new file");
+        await app.StopAsync();
+        return;
+    }
     Console.WriteLine("operation,bytes,iterations,posts,peak,ms,allocated_bytes,gen2");
     using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
     foreach (var size in stress ? new[] { 100 * 1048576 } : new[] { 65536, 4194304, 100 * 1048576 })
@@ -114,7 +154,7 @@ try
     });
     await app.StopAsync();
 }
-finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+finally { if (!recovery && Directory.Exists(root)) Directory.Delete(root, true); }
 
 sealed class Logger : ILocalLogger
 {

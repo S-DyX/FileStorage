@@ -125,9 +125,8 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			{
 				long count = Math.Min(100000, length - offset);
 				var url = $"{Url("getbytes")}&offset={offset}&count={count}";
-				var chunk = await client.GetStringAsync(url, ct).ConfigureAwait(false);
-				var bytes = JsonConvert.DeserializeObject<GetBytesResult>(chunk)?.Bytes;
-				if (bytes == null || bytes.Length == 0 || bytes.Length > count)
+				var bytes = await HttpRangeReader.ReadLegacyAsync(client, url, offset, count, ct).ConfigureAwait(false);
+				if (bytes == null || bytes.Length == 0)
 					throw new InvalidDataException("Invalid getbytes response");
 				await output.WriteAsync(bytes.AsMemory(), ct).ConfigureAwait(false);
 				offset += bytes.Length;

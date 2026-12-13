@@ -1,6 +1,8 @@
+using FileStorage.Core.Helpers;
 using FileStorage.Core.Interfaces.Settings;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -25,6 +27,7 @@ namespace FileStorage.Api.Host.Services
         {
             public bool Busy, Recovered, CleanupPending;
             public long Reserved;
+            public int Slot = -1;
             public Checkpoint Saved;
         }
 
@@ -32,6 +35,8 @@ namespace FileStorage.Api.Host.Services
         private readonly Dictionary<string, Session> _sessions = new();
         private readonly Timer _sweep;
         private int _busy, _pending;
+        private readonly SemaphoreSlim _publish = new(1, 1);
+        private readonly SemaphoreSlim _smallWrites = new(Limit("SmallParallel", 2, 512));
         private long _reserved;
         private bool _disposed;
         private string _directory;
@@ -67,7 +72,7 @@ namespace FileStorage.Api.Host.Services
             value != "." && value != ".." && value.IndexOfAny(new[] { '/', '\\', ':', '\0' }) < 0;
 
         internal async Task<IActionResult> Receive(HttpRequest request, IFileStorageSettings settings,
-            string storage, string folder, string id, Func<string, Action<long>, CancellationToken, Task> publish)
+            string storage, string folder, string id, Func<string, Action<long>, UploadHeader, CancellationToken, Task> publish)
         {
             var q = request.Query;
             string session = q["session"], hash = q["sha256"], previous = q["previous"].ToString();
@@ -95,7 +100,8 @@ namespace FileStorage.Api.Host.Services
                     _sessions.Add(key, state = new Session());
                     _pending++;
                 }
-                if (state.Busy || state.CleanupPending) return new StatusCodeResult(429);
+                if (state.Busy) return new StatusCodeResult(429);
+                if (state.CleanupPending && !TryRepair(key, state)) return new StatusCodeResult(503);
                 state.Busy = true;
                 _busy++;
             }
@@ -104,6 +110,9 @@ namespace FileStorage.Api.Host.Services
             string part = path + ".part";
             var token = request.HttpContext.RequestAborted;
             var saved = state.Saved;
+            byte[] buffer = null;
+            bool touched = false, archive = false, entered = false;
+            string stage = "verify";
             try
             {
                 if (state.Recovered)
@@ -130,30 +139,70 @@ namespace FileStorage.Api.Host.Services
                     return new ConflictResult();
 
                 Reserve(state, length);
-                await using (var file = new FileStream(part, offset == 0 ? FileMode.CreateNew : FileMode.Open,
-                    FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                bool small = offset == 0 && final && length <= 65536;
+                if (small)
                 {
-                    if (file.Length != offset) return new ConflictResult();
-                    file.Position = offset;
-                    if (await CopyBlock(request.Body, file, length, token) != hash) return new UnprocessableEntityResult();
-                    file.Flush(true);
+                    // Slow request bodies must not occupy a disk writer.
+                    stage = "read";
+                    buffer = ArrayPool<byte>.Shared.Rent((int)length);
+                    if (!await ReadSmall(request.Body, buffer, (int)length, hash, token))
+                        return new UnprocessableEntityResult();
+                    await _smallWrites.WaitAsync(token);
+                    entered = true;
                 }
-
                 var next = new Checkpoint(offset + length, offset, Chain(previous, hash), hash,
                     saved?.FirstHash ?? hash, saved?.FirstLength ?? (int)length, saved?.FirstFinal ?? final,
                     final, DateTime.UtcNow + _ttl);
-                // Install the intent before publication. MoveFile consumes .part on success.
-                Save(path, next);
+                UploadHeader header = default;
+                stage = "open";
+                await using (var file = await OpenPartAsync(part, offset, small, token))
+                {
+                    if (file.Length != offset) return new ConflictResult();
+                    touched = true;
+                    stage = "copy";
+                    file.Position = offset;
+                    if (small)
+                    {
+                        int size = (int)length;
+                        header = new UploadHeader(size >= 8 ? BitConverter.ToUInt64(buffer, 0) : null,
+                            Core.Helpers.FileSignatureDetector.PrefixExtension(buffer.AsSpan(0, size), true));
+                        // Both writes must finish before publication or buffer reuse.
+                        var write = file.WriteAsync(buffer.AsMemory(0, size), token);
+                        try { await SaveSlot(key, state, next, token); }
+                        finally { await write; }
+                    }
+                    else
+                    {
+                        if (await CopyBlock(request.Body, file, length, token) != hash) return new UnprocessableEntityResult();
+                        file.Flush(true);
+                    }
+                }
+
+                stage = "checkpoint";
+                if (!small) Save(path, next);
                 if (final)
                 {
-                    try { await publish(part, size => Reserve(state, size), token); }
-                    finally
+                    stage = "publish";
+                    if (small) await _publish.WaitAsync(token);
+                    try { await publish(part, size => { Reserve(state, size); archive = true; }, header, token); }
+                    catch
                     {
                         if (!File.Exists(part)) state.Saved = next;
+                        throw;
                     }
+                    finally { if (small) _publish.Release(); }
                 }
                 state.Saved = next;
                 return Receipt(next);
+            }
+            catch (IOException ex) when (IsSharingViolation(ex))
+            {
+                if (request.HttpContext.RequestServices.GetService(typeof(ILogger<HttpUploadSessions>))
+                    is ILogger<HttpUploadSessions> logger)
+                    logger.LogWarning("HTTP upload sharing violation at {Stage}, offset {Offset}, HRESULT {Code}, trace {Trace}",
+                        stage, offset, ex.HResult, request.HttpContext.TraceIdentifier);
+                // The client may retry this exact block. Never repeat the publication here.
+                return new StatusCodeResult(StatusCodes.Status503ServiceUnavailable);
             }
             catch (QuotaExceeded) { return new StatusCodeResult(507); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -162,7 +211,30 @@ namespace FileStorage.Api.Host.Services
             }
             finally
             {
-                Finish(key, state, saved);
+                if (buffer != null) ArrayPool<byte>.Shared.Return(buffer);
+                if (entered) _smallWrites.Release();
+                Finish(key, state, saved, touched, archive);
+            }
+        }
+
+        private static bool IsSharingViolation(IOException ex) =>
+            ex.HResult == unchecked((int)0x80070020) || ex.HResult == unchecked((int)0x80070021);
+
+        private static async ValueTask<FileStream> OpenPartAsync(string part, long offset, bool small, CancellationToken token)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    return new FileStream(part, offset == 0 ? FileMode.CreateNew : FileMode.Open,
+                        FileAccess.Write, FileShare.Read, 1, FileOptions.Asynchronous |
+                        (small ? FileOptions.WriteThrough : FileOptions.SequentialScan));
+                }
+                catch (IOException ex) when (attempt < 5 && IsSharingViolation(ex))
+                {
+                    await Task.Delay(10 << attempt, token);
+                }
             }
         }
 
@@ -172,13 +244,27 @@ namespace FileStorage.Api.Host.Services
         private static string Chain(string previous, string hash) =>
             Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(previous + hash)));
 
+        private async ValueTask<bool> ReadSmall(Stream input, byte[] buffer, int length, string hash, CancellationToken token)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            int filled = 0;
+            while (filled < length)
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(_idle));
+                int n = await input.ReadAsync(buffer.AsMemory(filled, length - filled), timeout.Token);
+                if (n == 0) throw new EndOfStreamException();
+                filled += n;
+            }
+            return Convert.ToHexString(SHA256.HashData(buffer.AsSpan(0, length))) == hash;
+        }
+
         private async Task<string> CopyBlock(Stream input, Stream output, long remaining, CancellationToken token)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = ArrayPool<byte>.Shared.Rent(65536);
             try
             {
+                using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 while (remaining > 0)
                 {
                     timeout.CancelAfter(TimeSpan.FromSeconds(_idle));

@@ -148,11 +148,11 @@ namespace FileStorage.Api.Host.Controllers
 			if (string.IsNullOrEmpty(name)) name = "Default";
 			string id = Request.Query["id"];
 			string folder = Request.Query["folderId"].ToString();
-			return sessions.Receive(Request, factory.Settings, name, folder, id, (source, reserve, token) =>
+			return sessions.Receive(Request, factory.Settings, name, folder, id, (source, reserve, header, token) =>
 				((Core.FolderStorage)factory.Create(name)).PublishHttpAsync(source, new FolderStorageInfo
 				{
 					FolderId = folder, FileId = id, StorageName = name
-				}, reserve, token));
+				}, reserve, header, token));
 		}
 
 		[HttpPost]
