@@ -1,9 +1,8 @@
 ﻿using Newtonsoft.Json;
 using System;
-using System.Collections.Generic;
+using System.IO;
 using System.Net.Sockets;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace FileStorage.Contracts.Rest.Impl.FileStorage
 {
@@ -12,87 +11,76 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		private string _ip;
 		private readonly int _port;
 		private TcpClient _clientSocket;
-		private bool _isRun;
-		private Thread _thread;
+		private bool _stopped;
+		private Timer _ping;
 		private readonly object _sync = new object();
 
 		public CommandTcpSocketClient(int port)
 		{
 			_port = port;
-			_isRun = true;
-			_thread = new Thread(Ping);
-			_thread.Start();
 		}
 
-		public bool IsConnected => _clientSocket != null && _clientSocket.Connected;
+		public bool IsConnected => _clientSocket?.Connected == true;
 
 		private bool _isAuth;
-		private readonly object _authLock = new object();
-
 
 		public delegate void ReceiveMessage(TcpCommonMessage message);
 		public event ReceiveMessage EventSentMessage;
 
 
 
-		private void Ping()
+		private void Ping(object state)
 		{
-			while (_isRun)
+			if (!Monitor.TryEnter(_sync))
+				return;
+			try
 			{
-				try
-				{
-					// Раньше условие было _lastSend > UtcNow + 5 с — оно никогда не выполнялось, и пинг не отправлялся.
-					// Пинг идёт под той же блокировкой, что и запросы, чтобы кадры не перемешались в сокете.
-					if (_isAuth && IsConnected && _lastSend < DateTime.UtcNow.AddSeconds(-5) && Monitor.TryEnter(_sync))
-					{
-						try
-						{
-							Send(new TcpCommonMessage()
-							{
-								Type = TcpMessageType.Ping
-							}, true);
-						}
-						finally
-						{
-							Monitor.Exit(_sync);
-						}
-					}
-
-					Thread.Sleep(200);
-				}
-				catch
-				{
-					_isAuth = false;
-				}
+				if (!_stopped && _isAuth && IsConnected && _lastSend < DateTime.UtcNow.AddSeconds(-5))
+					Send(new TcpCommonMessage { Type = TcpMessageType.Ping }, true);
+			}
+			catch
+			{
+				Disconnect();
+			}
+			finally
+			{
+				Monitor.Exit(_sync);
 			}
 		}
 
-
 		public void Connect(string ip)
 		{
-			_ip = ip;
-			Auth();
+			lock (_sync)
+			{
+				_ip = ip;
+				Auth();
+			}
 		}
 
 		private void Auth()
 		{
-			if (_isAuth && IsConnected)
-				return;
-			lock (_authLock)
+			lock (_sync)
 			{
 				if (_isAuth && IsConnected)
 					return;
-				AuthLocal();
+				Disconnect();
+				try
+				{
+					AuthLocal();
+					_isAuth = true;
+					_lastSend = DateTime.UtcNow;
+					_ping = new Timer(Ping, null, 5000, 1000);
+				}
+				catch
+				{
+					Disconnect();
+					throw;
+				}
 			}
-
 		}
 
 		private void AuthLocal()
 		{
-			_isAuth = false;
-			if (IsConnected)
-				_clientSocket.Close();
-
 			Connect();
 
 			var authMessage = new TcpCommonMessage()
@@ -107,11 +95,6 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			_clientSocket.Client.SendBytes(bytes);
 			// ждём ответ именно на рукопожатие
 			GetMessage(authMessage.RequestId);
-
-			if (_clientSocket.Connected)
-			{
-				_isAuth = true;
-			}
 		}
 		private DateTime _lastSend = DateTime.UtcNow;
 
@@ -141,68 +124,35 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 		public void Connect(bool retry = true)
 		{
-
-			if (_clientSocket != null && _clientSocket.Connected)
+			lock (_sync)
 			{
-				return;
+				if (_stopped)
+					throw new ObjectDisposedException(nameof(CommandTcpSocketClient));
+				if (IsConnected)
+					return;
 
-			}
-
-			if (_clientSocket != null)
-			{
-				_clientSocket.Dispose();
-				_clientSocket = null;
-			}
-
-			while (_clientSocket == null || !_clientSocket.Connected)
-			{
+				Disconnect();
+				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 				try
 				{
-					if (_clientSocket == null)
-					{
-
-						_clientSocket = new TcpClient(AddressFamily.InterNetwork);
-						//_clientSocket.Connect(AddressFamily.InterNetwork, SocketType.Stream);
-						_clientSocket.ReceiveBufferSize = 65536;
-						_clientSocket.ReceiveTimeout = 700;
-						_clientSocket.SendTimeout = 1000;
-					}
-
-					//_localLogger?.Info($"Try to connect:{_ip}:{_port}");
-					if (!_clientSocket.Connected)
-					{
-						_clientSocket.Connect(_ip, _port);
-						if (_clientSocket.Connected)
-						{
-							//_clientSocket.Send(new Byte[] { 32 });
-
-						}
-
-						else if (!_isRun)
-						{
-							return;
-						}
-					}
-
-					if (!retry)
-						return;
-
+					_clientSocket = new TcpClient(AddressFamily.InterNetwork);
+					_clientSocket.ReceiveBufferSize = 65536;
+					_clientSocket.ReceiveTimeout = 700;
+					_clientSocket.SendTimeout = 1000;
+					_clientSocket.ConnectAsync(_ip, _port, timeout.Token).AsTask().GetAwaiter().GetResult();
 				}
-				catch (Exception ex)
+				catch (OperationCanceledException ex) when (timeout.IsCancellationRequested)
 				{
-					if (!retry)
-						throw;
-					_clientSocket?.Dispose();
-					_clientSocket = null;
-					throw;
-
+					Disconnect();
+					throw new TimeoutException("TCP connection timed out", ex);
 				}
-
-				Thread.Sleep(500);
+				catch
+				{
+					Disconnect();
+					throw;
+				}
 			}
 		}
-
-
 
 		public void Send(TcpCommonMessage message, bool isAuth = false)
 		{
@@ -226,26 +176,30 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			lock (_sync)
 			{
-				Send(message);
-				var data = GetMessage(message.RequestId);
-				return data;
+				try
+				{
+					Send(message);
+					return GetMessage(message.RequestId);
+				}
+				catch
+				{
+					Disconnect();
+					throw;
+				}
 			}
 
 		}
 		public byte[] Receive(int timeout = 10000)
 		{
 			var client = _clientSocket;
-			var deadline = DateTime.UtcNow.AddMilliseconds(timeout);
-			// Ждём любые данные. Раньше ждали минимум 100 байт, и на коротком ответе уходило 10 с до таймаута.
-			while (client != null && client.Connected && client.Available == 0 && DateTime.UtcNow < deadline)
-			{
-				Thread.Sleep(1);
-			}
-
-			if (client == null || client.Available == 0)
+			if (client == null || timeout <= 0 ||
+				!client.Client.Poll((int)Math.Min(int.MaxValue, timeout * 1000L), SelectMode.SelectRead))
 				throw new TimeoutException();
+			var available = client.Available;
+			if (available == 0)
+				throw new EndOfStreamException("TCP connection closed");
 
-			var buffer = new byte[client.Available];
+			var buffer = new byte[available];
 			var size = client.Client.Receive(buffer);
 			// Receive может прочитать меньше, чем Available: раньше хвост из нулей попадал в разбор ответа
 			if (size < buffer.Length)
@@ -254,14 +208,23 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		}
 
 
+		private void Disconnect()
+		{
+			_isAuth = false;
+			_ping?.Dispose();
+			_ping = null;
+			_clientSocket?.Dispose();
+			_clientSocket = null;
+			_frameReader.Clear();
+		}
+
 		public void Stop()
 		{
-			_isRun = false;
-			if (_clientSocket != null && _clientSocket.Connected)
-				_clientSocket?.Close();
-			_clientSocket = null;
-			_thread = null;
-
+			lock (_sync)
+			{
+				_stopped = true;
+				Disconnect();
+			}
 		}
 
 		public void Dispose()

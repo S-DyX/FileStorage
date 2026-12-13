@@ -76,22 +76,18 @@ namespace FileStorage.Contracts.Impl.Connections
 				try
 				{
 					message = MapData(command);
-					var commandResponse = ProcessSingleCommand(@from, message);
-					if (response == null)
-						response = commandResponse;
+					if (message.Type == TcpMessageType.OpenConnection)
+					{
+						response ??= new ProcessingResponse { Id = message.RequestId, Type = message.Type, Status = ResponseStatus.Ok };
+						continue;
+					}
+					var reply = ProcessSingleCommand(from, message);
+					if (reply != null)
+						from.Broadcast(reply);
 				}
 				catch (Exception e)
 				{
-					error = message ?? new TcpCommonMessage();
-					// содержимое файла из запроса обратно не отправляем
-					if (error.ReadCommand != null)
-						error.ReadCommand.Content = null;
-					if (error.WriteCommand != null)
-						error.WriteCommand.Content = null;
-					error.Error = new ErrorChatMessage() { Error = e.Message };
-					error.Type = TcpMessageType.InternalServerError;
-					// саму команду (в ней может быть содержимое файла) в лог не пишем
-					_localLogger?.Error($"{error.RequestId};{e.Message}", e);
+					error = CommandError(message, e);
 				}
 			}
 
@@ -105,7 +101,35 @@ namespace FileStorage.Contracts.Impl.Connections
 			};
 		}
 
-		private ProcessingResponse ProcessSingleCommand(IWebSocketContainer @from,
+		// Сетевой цикл отправляет ответ до чтения следующей команды.
+		internal TcpCommonMessage ProcessCommand(string command, IWebSocketContainer from)
+		{
+			TcpCommonMessage message = null;
+			try
+			{
+				message = MapData(command);
+				return ProcessSingleCommand(from, message);
+			}
+			catch (Exception ex)
+			{
+				return CommandError(message, ex);
+			}
+		}
+
+		private TcpCommonMessage CommandError(TcpCommonMessage message, Exception ex)
+		{
+			var error = message ?? new TcpCommonMessage();
+			if (error.ReadCommand != null)
+				error.ReadCommand.Content = null;
+			if (error.WriteCommand != null)
+				error.WriteCommand.Content = null;
+			error.Error = new ErrorChatMessage { Error = ex.Message };
+			error.Type = TcpMessageType.InternalServerError;
+			_localLogger?.Error($"{error.RequestId};{ex.Message}", ex);
+			return error;
+		}
+
+		private TcpCommonMessage ProcessSingleCommand(IWebSocketContainer @from,
 			TcpCommonMessage message)
 		{
 			var messageReadCommand = message.ReadCommand;
@@ -120,56 +144,35 @@ namespace FileStorage.Contracts.Impl.Connections
 			switch (message?.Type)
 			{
 				case TcpMessageType.Ping:
-					//return new ProcessingResponse()
-					//{
-					//    Id = message.RequestId,
-					//    Type = message.Type,
-					//    Status = ResponseStatus.Ok
-					//}; 
-					break;
-				case TcpMessageType.OpenConnection:
-					{
-						return new ProcessingResponse()
-						{
-							Id = message.RequestId,
-							Type = message.Type,
-							Status = ResponseStatus.Ok
-						};
-					}
+					return null;
 				case TcpMessageType.IsExists:
-					if (IsValidMessage(@from, message))
-					{
-						return null;
-					}
+					if (messageReadCommand == null)
+						return MissingCommand(message.RequestId);
 
 					if (!string.IsNullOrEmpty(messageReadCommand.FolderId))
 					{
 						var info = GetFolderStorageInfo(messageReadCommand);
 						tcpCommonMessage.ReadCommand.IsExists = _folderStorageService.Exists(info);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(messageReadCommand.FileId))
 					{
 						tcpCommonMessage.ReadCommand.IsExists = _fileStorageService.Exists(messageReadCommand.FileId, messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 
 					break;
 				case TcpMessageType.Read:
-					if (IsValidMessage(@from, message))
-					{
-						return null;
-					}
+					if (messageReadCommand == null)
+						return MissingCommand(message.RequestId);
 
 					{
 						// Length > 0 — чтение части файла (Offset/Length); иначе файл целиком, если он не больше
 						// MaxWholeFileReadSize. Признак IsPartial сообщает клиенту, что вернулась только запрошенная часть.
 						var partial = messageReadCommand.Length > 0;
 						var length = (int)Math.Min(messageReadCommand.Length, int.MaxValue);
-						if (!partial && IsTooLargeForWholeRead(@from, message))
-						{
-							return null;
-						}
+						if (!partial && WholeReadError(@from, message) is { } error)
+							return error;
 						if (!string.IsNullOrEmpty(messageReadCommand.FolderId))
 						{
 							var info = GetFolderStorageInfo(messageReadCommand);
@@ -178,7 +181,7 @@ namespace FileStorage.Contracts.Impl.Connections
 								: _folderStorageService.GetBytes(info);
 							tcpCommonMessage.ReadCommand.IsPartial = partial;
 							LogLargeContent(@from, message, "Read", tcpCommonMessage.ReadCommand.Content?.LongLength ?? 0);
-							@from.Broadcast(tcpCommonMessage);
+							return tcpCommonMessage;
 						}
 						else if (!string.IsNullOrEmpty(messageReadCommand.FileId))
 						{
@@ -187,114 +190,94 @@ namespace FileStorage.Contracts.Impl.Connections
 								: _fileStorageService.GetBytes(messageReadCommand.FileId, messageReadCommand.StorageName);
 							tcpCommonMessage.ReadCommand.IsPartial = partial;
 							LogLargeContent(@from, message, "Read", tcpCommonMessage.ReadCommand.Content?.LongLength ?? 0);
-							@from.Broadcast(tcpCommonMessage);
+							return tcpCommonMessage;
 						}
 					}
 					break;
 				case TcpMessageType.IsExistsByExternalId:
-					if (IsValidMessage(@from, message))
-					{
-						return null;
-					}
+					if (messageReadCommand == null)
+						return MissingCommand(message.RequestId);
 
 					if (!string.IsNullOrEmpty(messageReadCommand.FolderId))
 					{
 						var info = GetFolderStorageInfo(messageReadCommand);
 						tcpCommonMessage.ReadCommand.FileId = _folderStorageService.GetExistIdByExternal(info.FolderId, info.FileId, messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(messageReadCommand.FileId))
 					{
 						tcpCommonMessage.ReadCommand.FileId = _fileStorageService.GetExistIdByExternal(messageReadCommand.FileId, messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					break;
 				case TcpMessageType.GetSize:
-					if (IsValidMessage(@from, message))
-					{
-						return null;
-					}
+					if (messageReadCommand == null)
+						return MissingCommand(message.RequestId);
 
 					if (!string.IsNullOrEmpty(messageReadCommand.FolderId))
 					{
 						var info = GetFolderStorageInfo(messageReadCommand);
 						tcpCommonMessage.ReadCommand.Size = _folderStorageService.GetSize(info);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(messageReadCommand.FileId))
 					{
 						tcpCommonMessage.ReadCommand.Size = _fileStorageService.GetSize(messageReadCommand.FileId, messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					break;
 				case TcpMessageType.GetCount:
-					if (IsValidMessage(@from, message))
-					{
-						return null;
-					}
+					if (messageReadCommand == null)
+						return MissingCommand(message.RequestId);
 
 					if (!string.IsNullOrEmpty(messageReadCommand.FolderId))
 					{
 						tcpCommonMessage.ReadCommand.Count = _folderStorageService.GetCount(messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(messageReadCommand.FileId))
 					{
 						tcpCommonMessage.ReadCommand.Count = _fileStorageService.GetCount(messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					break;
 
 				case TcpMessageType.Move:
 					var moveCommand = message.MoveCommand;
-					if (IsValidMessage(@from, moveCommand, message.RequestId))
-					{
-						return null;
-					}
+					if (moveCommand == null)
+						return MissingCommand(message.RequestId);
 
 					if (!string.IsNullOrEmpty(moveCommand.FromFolderId))
 					{ 
 						_folderStorageService.Move(moveCommand.ToFolderId, moveCommand.FromFolderId, moveCommand.FromFileId, moveCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(moveCommand.FromFileId))
 					{
 						_fileStorageService.Move(moveCommand.FromFileId, moveCommand.ToFileId, moveCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					break;
 				case TcpMessageType.Delete:
-					if (IsValidMessage(@from, message))
-					{
-						return null;
-					}
+					if (messageReadCommand == null)
+						return MissingCommand(message.RequestId);
 
 					if (!string.IsNullOrEmpty(messageReadCommand.FolderId))
 					{
 						var info = GetFolderStorageInfo(messageReadCommand);
 						_folderStorageService.Delete(info);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(messageReadCommand.FileId))
 					{
 						_fileStorageService.Delete(messageReadCommand.FileId, messageReadCommand.StorageName);
-						@from.Broadcast(tcpCommonMessage);
+						return tcpCommonMessage;
 					}
 					break;
 				case TcpMessageType.Write:
 					var messageWriteCommand = message.WriteCommand;
 					if (messageWriteCommand == null)
-					{
-						@from.Broadcast(new TcpCommonMessage()
-						{
-							RequestId = message.RequestId,
-							Type = TcpMessageType.BadRequest,
-							Error = new ErrorChatMessage() { Error = "ReadCommand is empty" }
-						});
-						{
-							return null;
-						}
-					}
+						return MissingCommand(message.RequestId);
 
 					LogLargeContent(@from, message, "Write", messageWriteCommand.Content?.LongLength ?? 0);
 					if (!string.IsNullOrEmpty(messageWriteCommand.FolderId))
@@ -309,12 +292,7 @@ namespace FileStorage.Contracts.Impl.Connections
 							Id = messageWriteCommand.FileId,
 						});
 						tcpCommonMessage.WriteCommand.Content = null;
-						@from.Broadcast(new TcpCommonMessage()
-						{
-							RequestId = message.RequestId,
-							Type = message.Type,
-							WriteCommand = message.WriteCommand
-						});
+						return tcpCommonMessage;
 					}
 					else if (!string.IsNullOrEmpty(messageWriteCommand.FileId))
 					{
@@ -328,12 +306,7 @@ namespace FileStorage.Contracts.Impl.Connections
 							Id = messageWriteCommand.FileId,
 						});
 						tcpCommonMessage.WriteCommand.Content = null;
-						@from.Broadcast(new TcpCommonMessage()
-						{
-							RequestId = message.RequestId,
-							Type = message.Type,
-							WriteCommand = message.WriteCommand
-						});
+						return tcpCommonMessage;
 					}
 
 					break;
@@ -344,9 +317,9 @@ namespace FileStorage.Contracts.Impl.Connections
 
 		/// <summary>
 		/// Отказывает в чтении целиком файла больше MaxWholeFileReadSize: отвечает BadRequest и пишет в журнал
-		/// адрес клиента. Возвращает true, если чтение отклонено.
+		/// адрес клиента.
 		/// </summary>
-		private bool IsTooLargeForWholeRead(IWebSocketContainer @from, TcpCommonMessage message)
+		private TcpCommonMessage WholeReadError(IWebSocketContainer @from, TcpCommonMessage message)
 		{
 			var command = message.ReadCommand;
 			long size;
@@ -363,14 +336,14 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 			else
 			{
-				return false;
+				return null;
 			}
 
 			if (size <= MaxWholeFileReadSize)
-				return false;
+				return null;
 
 			_localLogger?.Error($"Tcp client {@from?.RemoteEndPoint}: whole file read rejected, {name} ({command.StorageName}) is {size} bytes, limit {MaxWholeFileReadSize}; RequestId {message.RequestId}");
-			@from?.Broadcast(new TcpCommonMessage()
+			return new TcpCommonMessage()
 			{
 				RequestId = message.RequestId,
 				Type = TcpMessageType.BadRequest,
@@ -378,8 +351,7 @@ namespace FileStorage.Contracts.Impl.Connections
 				{
 					Error = $"File is {size} bytes, whole file read is limited to {MaxWholeFileReadSize} bytes: read it in parts (Offset/Length)"
 				}
-			});
-			return true;
+			};
 		}
 
 		private void LogLargeContent(IWebSocketContainer @from, TcpCommonMessage message, string operation, long contentLength)
@@ -392,36 +364,16 @@ namespace FileStorage.Contracts.Impl.Connections
 			_localLogger?.Info($"Large tcp {operation}: client {@from?.RemoteEndPoint}, {contentLength} bytes, file {folderId}/{fileId} ({storageName}), RequestId {message.RequestId}");
 		}
 
-		private static bool IsValidMessage(IWebSocketContainer @from, TcpCommonMessage message)
+		private static TcpCommonMessage MissingCommand(string requestId)
 		{
-			if (message.ReadCommand == null)
+			return new TcpCommonMessage
 			{
-				@from.Broadcast(new TcpCommonMessage()
-				{
-					RequestId = message.RequestId,
-					Type = TcpMessageType.BadRequest,
-					Error = new ErrorChatMessage() { Error = "ReadCommand is empty" }
-				});
-				return true;
-			}
-
-			return false;
+				RequestId = requestId,
+				Type = TcpMessageType.BadRequest,
+				Error = new ErrorChatMessage { Error = "ReadCommand is empty" }
+			};
 		}
-		private static bool IsValidMessage(IWebSocketContainer @from, MoveMessage message, string requestId)
-		{
-			if (message == null)
-			{
-				@from.Broadcast(new TcpCommonMessage()
-				{
-					RequestId = requestId,
-					Type = TcpMessageType.BadRequest,
-					Error = new ErrorChatMessage() { Error = "ReadCommand is empty" }
-				});
-				return true;
-			}
 
-			return false;
-		}
 		private FolderStorageInfo GetFolderStorageInfo(WriteMessage message)
 		{
 			var folderStorageInfo = new FolderStorageInfo()

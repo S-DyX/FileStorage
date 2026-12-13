@@ -22,7 +22,15 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			// порт по умолчанию — как у сервера (Connection:Tcp:Port = 11581); раньше было 11881
 			_client = new CommandTcpSocketClient(settings.Port ?? 11581);
-			_client.Connect(settings.Address);
+			try
+			{
+				_client.Connect(settings.Address);
+			}
+			catch
+			{
+				_client.Dispose();
+				throw;
+			}
 		}
 
 
@@ -347,7 +355,6 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 
 		public void Dispose()
 		{
-			_client?.Stop();
 			_client?.Dispose();
 		}
 	}

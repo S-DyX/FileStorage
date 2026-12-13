@@ -1,11 +1,9 @@
 ﻿using FileStorage.Core.Interfaces;
-using Newtonsoft.Json;
+using System.Buffers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -113,7 +111,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 		}
 
-		private static int EstimateFrameSize<T>(T message)
+		internal static int EstimateFrameSize<T>(T message)
 		{
 			// base64 увеличивает данные в 4/3 раза; запас — под остальные поля
 			var common = (object)message as TcpCommonMessage;
@@ -163,20 +161,15 @@ namespace FileStorage.Contracts.Impl.Connections
 
 		private readonly ILocalLogger _localLogger;
 
-		private NetworkStream _stream;
+		private readonly NetworkStream _stream;
 		private readonly IMessageProcessingService _messageProcessingService;
-		private bool _isRun;
+		private int _state;
+		private const int Running = 1;
+		private const int Stopped = 2;
 
-		//public bool IsRunProcess
-		//{
-		//    get => _isRun;
-		//    set { _isRun = value; }
-		//}
 		public event ReceiveMessage ReceiveMessageEvent;
 
-		private Thread _mainTask;
-
-
+		internal Task Completion { get; private set; } = Task.CompletedTask;
 
 		public TcpClientContainer(TcpClient client,
 			IUidObject obj,
@@ -198,133 +191,87 @@ namespace FileStorage.Contracts.Impl.Connections
 		public bool Connected => Client.Connected;
 
 
-		public bool IsRun()
-		{
-			return _isRun;
-		}
-
-		private void Process()
-		{
-			// Блокирующее чтение в переиспользуемый буфер. Раньше поток опрашивал сокет каждые 5 мс,
-			// на каждую порцию данных создавал новый массив, List<byte> и его копию, а команды разбирал дважды.
-			// Stop() закрывает соединение, и Read завершается исключением или нулём.
-			var readBuffer = new byte[64 * 1024];
-			var frameReader = new TcpFrameReader();
-			try
-			{
-				Client.ReceiveBufferSize = 65536;
-			}
-			catch (Exception ex)
-			{
-				_localLogger?.Error(ex.Message, ex);
-			}
-
-			while (_isRun)
-			{
-				try
-				{
-					var stream = _stream;
-					if (stream == null)
-						return;
-					var received = stream.Read(readBuffer, 0, readBuffer.Length);
-					if (received == 0)
-					{
-						// удалённая сторона закрыла соединение
-						Stop();
-						return;
-					}
-
-					var commands = frameReader.Append(readBuffer, received);
-					if (commands.Count > 0)
-					{
-						_localLogger?.Info($"Received commands: {commands.Count}");
-						var response = _messageProcessingService.Process(commands, this);
-						// Ответ с ошибкой обработки раньше не отправлялся: клиент ждал его до таймаута (10 с).
-						if (response?.Bytes != null)
-						{
-							Broadcast(response.Bytes);
-						}
-					}
-				}
-				catch (TcpFrameTooLargeException tooLarge)
-				{
-					// остаток кадра разобрать нельзя: закрываем соединение, клиент сразу получит ошибку
-					_localLogger?.Error($"Tcp client {RemoteEndPoint}: {tooLarge.Message}. Connection closed");
-					Stop();
-					return;
-				}
-				catch (ObjectDisposedException ode)
-				{
-					if (!_isRun)
-						return; // соединение закрыто через Stop()
-					Stop();
-					_localLogger?.Error(ode.Message, ode);
-					return;
-				}
-				catch (SocketException socketException)
-				{
-					if (!_isRun)
-						return;
-					if (socketException.ErrorCode == 10054)
-					{
-						Stop();
-					}
-					_localLogger?.Error(socketException.Message, socketException);
-				}
-				catch (Exception ex)
-				{
-					if (!_isRun)
-						return;
-					var se = ex.InnerException as SocketException;
-					if (se != null && (se.ErrorCode == 10054 || se.ErrorCode == 10053))
-					{
-						Stop();
-					}
-					_localLogger?.Error(ex.Message, ex);
-				}
-
-				// при оборванном соединении Read сразу упадёт снова — не крутимся в цикле
-				var client = Client;
-				if (client == null || !client.Connected)
-				{
-					Stop();
-					return;
-				}
-			}
-		}
+		public bool IsRun() => Volatile.Read(ref _state) == Running;
 
 		public override void Start()
 		{
-			if (!_isRun)
-			{
-				_isRun = true;
-				_mainTask = new Thread(Process);
-				_mainTask.Start();
-			}
+			if (Interlocked.CompareExchange(ref _state, Running, 0) == 0)
+				Completion = ProcessAsync();
 		}
-		public override void Stop()
+
+		private async Task ProcessAsync()
 		{
+			// Start вызывается под блокировкой реестра. Данные могут быть уже в сокете.
+			await Task.Yield();
+			var buffer = ArrayPool<byte>.Shared.Rent(8192);
 			try
 			{
-				if (_isRun)
+				var reader = new TcpFrameReader();
+				while (IsRun())
 				{
-					_isRun = false;
-					//var mainTask = _mainTask;
-					var stream = _stream;
-					_mainTask = null;
-					Client?.Close();
-					stream?.Dispose();
-					//mainTask?.Dispose();
+					int received = await _stream.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
+					if (received == 0 || !IsRun())
+						break;
+
+					var commands = reader.Append(buffer, received);
+					if (commands.Count == 0)
+						continue;
+
+					if (_messageProcessingService is MessageProcessingService service)
+					{
+						foreach (var command in commands)
+						{
+							if (!IsRun())
+								return;
+							await ReplyAsync(service, command).ConfigureAwait(false);
+						}
+					}
+					else
+					{
+						// Сторонние реализации сохраняют прежний контракт обработки пачки.
+						var response = _messageProcessingService.Process(commands, this);
+						if (response?.Bytes != null)
+							await _stream.WriteAsync(response.Bytes.AddHeader()).ConfigureAwait(false);
+					}
 				}
 			}
-			catch (Exception e)
+			catch (Exception ex)
 			{
-				_localLogger?.Error(e.Message, e);
+				if (IsRun())
+					_localLogger?.Error($"TCP {RemoteEndPoint}: {ex.Message}", ex);
 			}
-
-			base.Stop();
-
+			finally
+			{
+				ArrayPool<byte>.Shared.Return(buffer);
+				Stop();
+			}
 		}
+
+		private async ValueTask ReplyAsync(MessageProcessingService service, string command)
+		{
+			var reply = service.ProcessCommand(command, this);
+			if (reply == null)
+				return;
+			using var frame = SocketExt.SerializeFrame(reply, EstimateFrameSize(reply));
+			await _stream.WriteAsync(frame.GetBuffer().AsMemory(0, (int)frame.Length)).ConfigureAwait(false);
+		}
+
+		public override void Stop()
+		{
+			if (Interlocked.Exchange(ref _state, Stopped) == Stopped)
+				return;
+			try
+			{
+				// Закрытие сокета прерывает и ReadAsync, и ожидающую запись.
+				_stream?.Dispose();
+				Client?.Dispose();
+			}
+			finally
+			{
+				base.Stop();
+			}
+		}
+
 		public override bool Broadcast(byte[] message)
 		{
 			try

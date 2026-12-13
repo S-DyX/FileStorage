@@ -10,12 +10,19 @@ The repository contains the storage library, a ready-to-run server with HTTP and
 
 | Component | What it is |
 |---|---|
-| [FileStorage.Core](https://www.nuget.org/packages/FileStorage.Core) | Storage library (NuGet, .NET 9) |
+| [FileStorage.Core](https://www.nuget.org/packages/FileStorage.Core) | Storage library (NuGet) |
 | FileStorage.Core.Async | Previous async version of the library (.NET 6) |
 | FileStorage.Contracts.Impl | Server services: HTTP/TCP handlers, synchronization |
 | FileStorage.Api.Host | Server: HTTP API (port 11580) and TCP command server (port 11581) |
 | [FileStorage.Contracts.Rest.Impl](https://www.nuget.org/packages/FileStorage.Contracts.Rest.Impl) | .NET clients: REST and TCP |
 | Install | deb and rpm packages with a systemd service |
+
+## Building NuGet packages
+
+Run `./pack.ps1` from the repository root in PowerShell with the .NET 10 SDK installed.
+The script writes `FileStorage.Core` and `FileStorage.Contracts.Rest.Impl` to `artifacts/packages`.
+Each package targets .NET 6, 8, 9 and 10. The script does not publish packages.
+Run `dotnet test FileStorage.Tests` with the .NET 6 runtime installed to run the regression tests.
 
 ## Features
 

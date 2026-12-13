@@ -1,5 +1,6 @@
 ﻿using FileStorage.Core.Entities;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -62,22 +63,16 @@ namespace FileStorage.Core.Interfaces
 	{
 		private readonly List<EventMessage> _newEvents;
 
-		private EventMessageScope _scope;
-
-		private readonly int _maxEventBufSize = 100;
-
-		private readonly object _sync = new object();
+		private volatile EventMessageScope _scope;
 
 		private readonly object _syncSave = new object();
 		private readonly string _rootDirectory;
 
 		private readonly ILocalLogger _logger;
 
-		private DisallowConcurrentModeRepeater _repeater = new DisallowConcurrentModeRepeater(new TimeSpan(), new TimeSpan(0, 0, 0, 60));
+		private bool _disposed;
 
-		private DisallowConcurrentModeRepeater _repeaterFileCheck = new DisallowConcurrentModeRepeater(new TimeSpan(), new TimeSpan(0, 0, 0, 60));
-
-		private List<FileInfoLocal> _files = new List<FileInfoLocal>();
+		private List<FileInfoLocal> _files;
 
 		public FileStorageLog(string rootDirectory)
 			: this(rootDirectory, null)
@@ -88,39 +83,16 @@ namespace FileStorage.Core.Interfaces
 		{
 			_rootDirectory = rootDirectory;
 			_logger = logger;
-			_newEvents = new List<EventMessage>(10000);
-			_scope = new EventMessageScope();
-
+			_newEvents = new List<EventMessage>();
 			Reinit();
 
-			// раньше ошибки таймеров пропадали молча: на событие Error никто не подписывался
-			_repeater.Error += OnRepeaterError;
-			_repeaterFileCheck.Error += OnRepeaterError;
-
-			_repeater.Start((token) =>
-			{
-				Flush();
-			});
-			_repeaterFileCheck.Start((token) =>
-			{
-				Check();
-			});
+			LogMaintenance.Register(this);
 		}
 
 		private void Reinit()
 		{
-			var rootLogDir = GetRootLogDir();
-			if (!Directory.Exists(rootLogDir))
-			{
-				Directory.CreateDirectory(rootLogDir);
-				return;
-			}
-			foreach (var logFile in GetLogFiles())
-			{
-				var eventMessages = new List<EventMessage>();
-				AddFile(logFile.Value, logFile.Key, eventMessages);
-				_scope.AddRange(eventMessages);
-			}
+			Directory.CreateDirectory(GetRootLogDir());
+			Reload();
 		}
 
 		/// <summary>
@@ -148,13 +120,16 @@ namespace FileStorage.Core.Interfaces
 		}
 
 		/// <summary>
-		/// Останавливает таймеры и сохраняет ещё не записанные события
+		/// Отменяет фоновое обслуживание и сохраняет оставшиеся события
 		/// </summary>
 		public void Dispose()
 		{
-			_repeater.Dispose();
-			_repeaterFileCheck.Dispose();
-			Flush();
+			LogMaintenance.Unregister(this);
+			lock (_syncSave)
+			{
+				_disposed = true;
+				Flush();
+			}
 		}
 
 		public void Write(EventType type, string fileId, long size, string folderId)
@@ -223,63 +198,88 @@ namespace FileStorage.Core.Interfaces
 			{
 				if (_newEvents.Any())
 				{
-					Save(_newEvents, DateTime.UtcNow);
+					Save(_newEvents, DateTime.UtcNow, trackAppend: true);
 					_newEvents.Clear();
+					if (_newEvents.Capacity > 8192)
+						_newEvents.TrimExcess();
 				}
 			}
 		}
 
 		private void Check()
 		{
-			// _files и счётчики строк меняются также в Refresh/Rewrite, поэтому работаем под той же блокировкой
 			lock (_syncSave)
 			{
-				var events = new List<EventMessage>();
 				foreach (var file in _files)
 				{
-					var fileInfo = new FileInfo(file.FileName);
-					// читаем только дописанный хвост: позиция хранится в байтах
-					if (fileInfo.Exists && (fileInfo.Length != file.Position || fileInfo.LastWriteTimeUtc > file.LastWriteTimeUtc))
-					{
-						file.LastWriteTimeUtc = fileInfo.LastWriteTimeUtc;
-						events.AddRange(LoadFromFile(file));
-					}
-				}
+					var info = new FileInfo(file.FileName);
+					if (!info.Exists)
+						continue;
+					if (info.Length == file.Position && info.LastWriteTimeUtc == file.LastWriteTimeUtc)
+						continue;
 
-				if (events.Any())
-				{
-					_scope.AddRange(events);
+					if (info.Length <= file.Position)
+					{
+						// После усечения или замены прежние записи могут исчезнуть.
+						// Собираем новый индекс отдельно и сохраняем несброшенные события.
+						Reload();
+						return;
+					}
+
+					var events = LoadFromFile(file);
+					if (events.Count != 0)
+						_scope.AddRange(events);
+					file.LastWriteTimeUtc = info.LastWriteTimeUtc;
 				}
 			}
 		}
 
-		private void Save(List<EventMessage> items, DateTime date)
+		private void Reload()
+		{
+			var scope = new EventMessageScope();
+			var files = new List<FileInfoLocal>();
+			foreach (var log in GetLogFiles())
+			{
+				var file = new FileInfoLocal { FileName = log.Value, LastWriteTimeUtc = File.GetLastWriteTimeUtc(log.Value) };
+				scope.SetMinMax(log.Key);
+				scope.AddRange(LoadFromFile(file));
+				files.Add(file);
+			}
+			scope.AddRange(_newEvents);
+			_files = files;
+			_scope = scope;
+		}
+
+		private void Save(List<EventMessage> items, DateTime date, bool trackAppend = false)
 		{
 			var fileName = GetFileName(date);
-			var fileInfo = new FileInfo(fileName);
-			if (!fileInfo.Exists && !fileInfo.Directory.Exists)
+			Directory.CreateDirectory(Path.GetDirectoryName(fileName));
+			long start, end;
+			using (var stream = new FileStream(fileName, FileMode.Append, FileAccess.Write, FileShare.Read))
 			{
-				fileInfo.Directory.Create();
-			}
-			//using (var outstream = File.AppendText(fileName))
-			try
-			{
-
-				// Строки пишутся сразу в файл. Раньше весь список собирался в StringBuilder и строку:
-				// при Rewrite из ClearTtl это две копии всего журнала в памяти (по ~250 байт на событие).
-				using (var outstream = new StreamWriter(fileName, true, Encoding.UTF8, 64 * 1024))
+				start = stream.Position;
+				using (var writer = new StreamWriter(stream, Encoding.UTF8, 4096, leaveOpen: true))
 				{
 					foreach (var item in items)
-					{
-						// Время в ISO 8601 ("O"): не зависит от культуры сервера и хранит время с точностью до тика.
-						outstream.WriteLine($"{item.Time.ToString("O", CultureInfo.InvariantCulture)};{Escape(item.Id)};{Escape(item.FolderId)};{(int)item.Type};{item.Size.ToString(CultureInfo.InvariantCulture)}");
-					}
+						writer.WriteLine($"{item.Time.ToString("O", CultureInfo.InvariantCulture)};{Escape(item.Id)};{Escape(item.FolderId)};{(int)item.Type};{item.Size.ToString(CultureInfo.InvariantCulture)}");
 				}
+				end = stream.Position;
 			}
-			catch (Exception ex)
-			{
 
-				throw;
+			if (!trackAppend)
+				return;
+
+			// Write уже добавил события в индекс. Не пропускаем чужие дописывания между проверками.
+			var file = _files.FirstOrDefault(x => x.FileName == fileName);
+			if (file == null)
+			{
+				file = new FileInfoLocal { FileName = fileName };
+				_files.Add(file);
+			}
+			if (file != null && file.Position == start)
+			{
+				file.Position = end;
+				file.LastWriteTimeUtc = File.GetLastWriteTimeUtc(fileName);
 			}
 		}
 
@@ -334,32 +334,42 @@ namespace FileStorage.Core.Interfaces
 			using (var fileStream = new FileStream(fileInfoLocal.FileName, FileMode.Open, FileAccess.Read,
 				FileShare.ReadWrite | FileShare.Delete, ReadBufferSize))
 			{
-				// файл заменили или обрезали — читаем заново
-				if (fileStream.Length < fileInfoLocal.Position)
-					fileInfoLocal.Position = 0;
-				fileStream.Position = fileInfoLocal.Position;
-
-				var buffer = new byte[ReadBufferSize];
-				var count = 0;
-				int read;
-				while ((read = fileStream.Read(buffer, count, buffer.Length - count)) > 0)
+				long position = fileStream.Length < fileInfoLocal.Position ? 0 : fileInfoLocal.Position;
+				fileStream.Position = position;
+				var buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+				try
 				{
-					count += read;
-					var start = 0;
-					int end;
-					while ((end = Array.IndexOf(buffer, (byte)'\n', start, count - start)) >= 0)
+					var count = 0;
+					int read;
+					while ((read = fileStream.Read(buffer, count, buffer.Length - count)) > 0)
 					{
-						ParseLine(buffer, start, end - start, fileInfoLocal.Position + start == 0, list);
-						start = end + 1;
-					}
+						count += read;
+						var start = 0;
+						int end;
+						while ((end = Array.IndexOf(buffer, (byte)'\n', start, count - start)) >= 0)
+						{
+							ParseLine(buffer, start, end - start, position + start == 0, list);
+							start = end + 1;
+						}
 
-					fileInfoLocal.Position += start;
-					count -= start;
-					if (count > 0 && start > 0)
-						Buffer.BlockCopy(buffer, start, buffer, 0, count);
-					// строка длиннее буфера
-					if (count == buffer.Length)
-						Array.Resize(ref buffer, buffer.Length * 2);
+						position += start;
+						count -= start;
+						if (count > 0 && start > 0)
+							Buffer.BlockCopy(buffer, start, buffer, 0, count);
+						// строка длиннее буфера
+						if (count == buffer.Length)
+						{
+							var larger = ArrayPool<byte>.Shared.Rent(checked(buffer.Length * 2));
+							Buffer.BlockCopy(buffer, 0, larger, 0, count);
+							ArrayPool<byte>.Shared.Return(buffer);
+							buffer = larger;
+						}
+					}
+					fileInfoLocal.Position = position;
+				}
+				finally
+				{
+					ArrayPool<byte>.Shared.Return(buffer);
 				}
 			}
 			return list;
@@ -453,10 +463,22 @@ namespace FileStorage.Core.Interfaces
 			return value.Replace("%3B", ";").Replace("%0D", "\r").Replace("%0A", "\n").Replace("%25", "%");
 		}
 
-		private void OnRepeaterError(object sender, UnhandledExceptionEventArgs e)
+		internal void Maintain()
+		{
+			lock (_syncSave)
+			{
+				if (_disposed)
+					return;
+				try { Flush(); }
+				catch (Exception ex) { LogError(ex); }
+				try { Check(); }
+				catch (Exception ex) { LogError(ex); }
+			}
+		}
+
+		private void LogError(Exception exception)
 		{
 			var message = $"FileStorageLog {_rootDirectory}: background operation failed";
-			var exception = e.ExceptionObject as Exception;
 			if (_logger != null)
 			{
 				_logger.Error(message, exception);

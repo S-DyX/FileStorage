@@ -12,7 +12,7 @@ namespace FileStorage.Contracts.Impl.Connections
 	public sealed class TcpFrameReader
 	{
 		private const int HeaderSize = 5;
-		private const int InitialBufferSize = 64 * 1024;
+		private const int InitialBufferSize = 8 * 1024;
 
 		/// <summary>
 		/// Наибольший принимаемый кадр. Клиент пишет файл кусками по 64 КБ (в base64 — около 87 КБ),

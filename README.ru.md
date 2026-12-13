@@ -10,12 +10,19 @@
 
 | Компонент | Что это |
 |---|---|
-| [FileStorage.Core](https://www.nuget.org/packages/FileStorage.Core) | Библиотека хранилища (NuGet, .NET 9) |
+| [FileStorage.Core](https://www.nuget.org/packages/FileStorage.Core) | Библиотека хранилища (NuGet) |
 | FileStorage.Core.Async | Предыдущая асинхронная версия библиотеки (.NET 6) |
 | FileStorage.Contracts.Impl | Сервисы сервера: обработчики HTTP/TCP, синхронизация |
 | FileStorage.Api.Host | Сервер: HTTP API (порт 11580) и TCP-сервер команд (порт 11581) |
 | [FileStorage.Contracts.Rest.Impl](https://www.nuget.org/packages/FileStorage.Contracts.Rest.Impl) | Клиенты .NET: REST и TCP |
 | Install | Пакеты deb и rpm со службой systemd |
+
+## Сборка NuGet
+
+Из корня репозитория запустите `./pack.ps1` в PowerShell с установленным SDK .NET 10.
+В `artifacts/packages` появятся пакеты `FileStorage.Core` и `FileStorage.Contracts.Rest.Impl`.
+Каждый содержит сборки для .NET 6, 8, 9 и 10. Скрипт не публикует пакеты.
+Для запуска регрессионных тестов выполните `dotnet test FileStorage.Tests` с установленной средой выполнения .NET 6.
 
 ## Возможности
 
