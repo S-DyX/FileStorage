@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -83,15 +84,37 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 		}
 
-		/// <summary>
-		/// POST JSON. Если сервер ответил ошибкой — исключение: раньше ошибки записи терялись молча.
-		/// </summary>
-		public static void PostJson(HttpClient client, string url, SaveBytesRequest request)
+		// A byte[] can close a legacy append session. Never replay an ambiguous write.
+		internal static void SaveArray(HttpClient client, string api, string storage, SaveBytesRequest data)
 		{
-			using var content = new ByteArrayContent(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(request));
-			content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
-			using var response = RunSyncUtil.RunSync(() => client.PostAsync(url, content));
-			response.EnsureSuccessStatusCode();
+			RunSyncUtil.RunSync(async () =>
+			{
+				using var deadline = new CancellationTokenSource(client.Timeout);
+				var token = deadline.Token;
+				if (data.Bytes is { Length: > 0 and <= 16 * 1024 * 1024 } && data.Close)
+				{
+					var url = WithName($"{api}save-binary?id={Encode(data.Id)}", storage);
+					if (data.FolderId != null) url += "&folderId=" + Encode(data.FolderId);
+					using var message = new HttpRequestMessage(HttpMethod.Post, url);
+					message.Content = new ByteArrayContent(data.Bytes);
+					message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+					message.Headers.Add("X-File-SHA256", Convert.ToHexString(SHA256.HashData(data.Bytes)));
+					if (!string.IsNullOrEmpty(data.SessionId))
+						message.Headers.Add("X-File-Session", Encode(data.SessionId));
+					using var response = await client.SendAsync(message, token).ConfigureAwait(false);
+					if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed))
+					{
+						response.EnsureSuccessStatusCode();
+						return;
+					}
+				}
+
+				using var content = new ByteArrayContent(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data));
+				content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+				using var legacy = await client.PostAsync(WithName(api + "savebytes", storage), content, token)
+					.ConfigureAwait(false);
+				legacy.EnsureSuccessStatusCode();
+			});
 		}
 
 		// Keep the timeout active while consuming the body after ResponseHeadersRead.

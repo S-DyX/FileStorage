@@ -11,7 +11,11 @@ using System.Threading.Tasks;
 namespace FileStorage.Core.Helpers
 {
 	// Между командами сохраняем только первые 8 байт и результат определения формата.
-	internal readonly record struct UploadHeader(ulong? Prefix, string Extension, bool Compared = false);
+	internal readonly record struct UploadHeader(ulong? Prefix, string Extension, bool Compared = false)
+	{
+		// Only populated while publishing a complete small HTTP upload. TCP never retains a buffer.
+		internal ReadOnlyMemory<byte> StagedBytes { get; init; }
+	}
 
 	// Блоки одного соединения обрабатываются последовательно. Блокировки по пути
 	// синхронизируют разные соединения, обычный SaveToFile и очистку TTL.

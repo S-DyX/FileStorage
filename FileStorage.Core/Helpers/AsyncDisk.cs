@@ -150,8 +150,15 @@ namespace FileStorage.Core.Helpers
 		{
 			var length = new FileInfo(temp).Length;
 			var target = new FileInfo(path);
-			if (!header.Compared && target.Exists && target.Length == length && (contentAddressed || await EqualAsync(path, temp, header, token).ConfigureAwait(false)))
-				return (true, false);
+			var staged = header.StagedBytes;
+			bool buffered = !staged.IsEmpty && staged.Length == length;
+			if (!header.Compared && target.Exists && target.Length == length)
+			{
+				if (contentAddressed || (buffered
+					? await SameBytesAsync(target, staged, token).ConfigureAwait(false)
+					: await EqualAsync(path, temp, header, token).ConfigureAwait(false)))
+					return (true, false);
+			}
 			if (settings == null || !settings.Enabled || length < settings.MinSize || length > settings.MaxSize)
 				return (false, false);
 			try
@@ -171,8 +178,12 @@ namespace FileStorage.Core.Helpers
 				using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
 				{
 					await using var entry = zip.CreateEntry(target.Name, settings.Level).Open();
-					await using var source = Open(temp);
-					await source.CopyToAsync(entry, Block, token).ConfigureAwait(false);
+					if (buffered) await entry.WriteAsync(staged, token).ConfigureAwait(false);
+					else
+					{
+						await using var source = Open(temp);
+						await source.CopyToAsync(entry, Block, token).ConfigureAwait(false);
+					}
 				}
 				return (false, new FileInfo(archive).Length <= length * settings.MaxRatio);
 			}

@@ -332,7 +332,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				SessionId = sessionId
 			};
 			// ответ сервера проверяется: раньше ошибка записи терялась молча
-			RestHelper.PostJson(client, RestHelper.WithName($"{_apiV1}savebytes", storageName), request);
+			RestHelper.SaveArray(client, _apiV1, storageName, request);
 		}
 		/// <summary>
 		/// Return exist id in FS by externalId

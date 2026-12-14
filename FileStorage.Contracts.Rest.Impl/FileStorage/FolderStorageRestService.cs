@@ -103,7 +103,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				FolderId = externalFolderId.GetSha1Hash()
 			};
 			// ответ сервера проверяется: раньше ошибка записи терялась молча
-			RestHelper.PostJson(client, RestHelper.WithName($"{_apiV1}savebytes", storageName), request);
+			RestHelper.SaveArray(client, _apiV1, storageName, request);
 		}
 
 		public string GetExistIdByExternal(string externalFolderId, string externalFileId, string storageName)

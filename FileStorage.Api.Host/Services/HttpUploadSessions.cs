@@ -35,7 +35,8 @@ namespace FileStorage.Api.Host.Services
         private readonly Dictionary<string, Session> _sessions = new();
         private readonly Timer _sweep;
         private int _busy, _pending;
-        private readonly SemaphoreSlim _publish = new(1, 1);
+        // Serialize publication for the same file without queuing unrelated uploads behind it.
+        private readonly SemaphoreSlim[] _publish = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
         private readonly SemaphoreSlim _smallWrites = new(Limit("SmallParallel", 2, 512));
         private long _reserved;
         private bool _disposed;
@@ -54,7 +55,7 @@ namespace FileStorage.Api.Host.Services
 
         public HttpUploadSessions()
         {
-            var period = TimeSpan.FromSeconds(Math.Min(60, _ttl.TotalSeconds));
+            var period = TimeSpan.FromSeconds(Math.Min(60, Math.Max(1, _ttl.TotalSeconds / 4)));
             _sweep = new Timer(_ => Sweep(), null, period, period);
         }
 
@@ -70,6 +71,48 @@ namespace FileStorage.Api.Host.Services
 
         private static bool Valid(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 255 &&
             value != "." && value != ".." && value.IndexOfAny(new[] { '/', '\\', ':', '\0' }) < 0;
+
+        // Keep the original append/close semantics. Limit memory held by concurrent request bodies.
+        private readonly SemaphoreSlim _arrays = new(4, 4);
+
+        private SemaphoreSlim PublicationGate(string id) =>
+            _publish[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(id) % _publish.Length];
+
+        internal async Task<IActionResult> ReceiveArray(HttpRequest request, string storage, string folder, string id,
+            Func<Core.Entities.SaveBytesRequest, IActionResult> save)
+        {
+            string hash = request.Headers["X-File-SHA256"];
+            string session = Uri.UnescapeDataString(request.Headers["X-File-Session"].ToString());
+            if (!Valid(storage) || storage.Equals(DirectoryName, StringComparison.OrdinalIgnoreCase) ||
+                !Valid(id) || (folder != null && !Valid(folder)) || (session.Length > 0 && !Valid(session)) ||
+                hash?.Length != 64 || request.ContentLength is not long length || length <= 0 || length > 16 * MiB)
+                return new BadRequestResult();
+
+            var token = request.HttpContext.RequestAborted;
+            await _arrays.WaitAsync(token);
+            try
+            {
+                var bytes = GC.AllocateUninitializedArray<byte>((int)length);
+                if (!await ReadSmall(request.Body, bytes, bytes.Length, hash, token))
+                    return new UnprocessableEntityResult();
+                var gate = PublicationGate(id);
+                await gate.WaitAsync(token);
+                try
+                {
+                    return save(new Core.Entities.SaveBytesRequest
+                    {
+                        Id = id, FolderId = folder, SessionId = session, Close = true, Bytes = bytes
+                    });
+                }
+                finally { gate.Release(); }
+            }
+            catch (EndOfStreamException) { return new BadRequestResult(); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                return new StatusCodeResult(408);
+            }
+            finally { _arrays.Release(); }
+        }
 
         internal async Task<IActionResult> Receive(HttpRequest request, IFileStorageSettings settings,
             string storage, string folder, string id, Func<string, Action<long>, UploadHeader, CancellationToken, Task> publish)
@@ -165,7 +208,10 @@ namespace FileStorage.Api.Host.Services
                     {
                         int size = (int)length;
                         header = new UploadHeader(size >= 8 ? BitConverter.ToUInt64(buffer, 0) : null,
-                            Core.Helpers.FileSignatureDetector.PrefixExtension(buffer.AsSpan(0, size), true));
+                            Core.Helpers.FileSignatureDetector.PrefixExtension(buffer.AsSpan(0, size), true))
+                        {
+                            StagedBytes = buffer.AsMemory(0, size)
+                        };
                         // Both writes must finish before publication or buffer reuse.
                         var write = file.WriteAsync(buffer.AsMemory(0, size), token);
                         try { await SaveSlot(key, state, next, token); }
@@ -183,14 +229,15 @@ namespace FileStorage.Api.Host.Services
                 if (final)
                 {
                     stage = "publish";
-                    if (small) await _publish.WaitAsync(token);
+                    var gate = PublicationGate(id);
+                    await gate.WaitAsync(token);
                     try { await publish(part, size => { Reserve(state, size); archive = true; }, header, token); }
                     catch
                     {
                         if (!File.Exists(part)) state.Saved = next;
                         throw;
                     }
-                    finally { if (small) _publish.Release(); }
+                    finally { gate.Release(); }
                 }
                 state.Saved = next;
                 return Receipt(next);

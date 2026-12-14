@@ -275,8 +275,14 @@ the returned stream after use.
 ### Resumable HTTP uploads
 
 The SaveBytes and Write stream overloads send up to 16 MiB in one POST. Larger files
-and non-seekable streams use 8 MiB blocks. The byte[] overloads and Upload keep their
-existing behavior. Generate and persist a unique session ID for each new upload.
+and non-seekable streams use 8 MiB blocks. Generate and persist a unique session ID for each new stream upload.
+
+With client 9.0.45 and server 6.0.23 or later, nonempty byte arrays up to 16 MiB
+use one binary POST to `save-binary` with SHA-256 verification. The server closes
+the specified append session just like `savebytes`. The client falls back to JSON
+on 404 or 405. It never automatically repeats a write after a timeout or server
+error. Empty arrays and arrays above 16 MiB keep using JSON. Use a stream for
+large or resumable uploads.
 
 ```csharp
 var session = Guid.NewGuid().ToString("N");
@@ -311,7 +317,7 @@ Starting with 6.0.22 the server stores receipts for single-block uploads up to
 64 KiB in `receipts.v1` in the session directory. Keep it with the other session
 files. The receipt file uses up to 48 MiB outside the payload budget. Version
 6.0.21 cannot read this format. `FILESTORAGE_HttpUploadSmallParallel` limits
-concurrent small upload disk operations (default 2, range 1–512). The overall
+concurrent small upload staging writes (default 2, range 1–512). The overall
 `FILESTORAGE_HttpUploadParallel` limit still applies. The server retries opening
 a temporarily locked file. If contention persists, HTTP 503 allows the same
 block to be retried with its original offset and session ID.
