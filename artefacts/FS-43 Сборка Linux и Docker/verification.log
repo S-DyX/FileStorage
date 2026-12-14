@@ -16,3 +16,5 @@ D:\Work\FileStorage\FileStorage.Tests\AsyncStorageTests.cs(166,19): warning CA20
   FileStorage.Tests -> D:\Work\FileStorage\FileStorage.Tests\bin\Release\net10.0\FileStorage.Tests.dll
 Тестовый запуск для D:\Work\FileStorage\FileStorage.Tests\bin\Release\net10.0\FileStorage.Tests.dll (.NETCoreApp,Version=v10.0)
 Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+
+Пройден!   : не пройдено     0, пройдено   224, пропущено     0, всего   224, длительность 44 s. - FileStorage.Tests.dll (net10.0)
