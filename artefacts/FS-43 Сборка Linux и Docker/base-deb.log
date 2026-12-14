@@ -1,0 +1,89 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 855B done
+#1 DONE 0.2s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.3s
+
+#4 [debbase 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.1s done
+#4 CACHED
+
+#5 [debbase 2/2] RUN apt-get update && apt-get install -y --no-install-recommends adduser libssl3 libicu72
+#5 0.893 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#5 1.152 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#5 1.326 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#5 1.493 Get:4 http://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+#5 19.70 Get:5 http://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+#5 19.75 Get:6 http://deb.debian.org/debian-security bookworm-security/main amd64 Packages [392 kB]
+#5 20.48 Fetched 9430 kB in 20s (476 kB/s)
+#5 20.48 Reading package lists...
+#5 21.10 Reading package lists...
+#5 21.67 Building dependency tree...
+#5 21.83 Reading state information...
+#5 22.01 adduser is already the newest version (3.134).
+#5 22.01 adduser set to manually installed.
+#5 22.01 The following NEW packages will be installed:
+#5 22.01   libicu72 libssl3
+#5 22.25 0 upgraded, 2 newly installed, 0 to remove and 16 not upgraded.
+#5 22.25 Need to get 11.4 MB of archives.
+#5 22.25 After this operation, 43.2 MB of additional disk space will be used.
+#5 22.25 Get:1 http://deb.debian.org/debian bookworm/main amd64 libicu72 amd64 72.1-3+deb12u1 [9376 kB]
+#5 29.55 Get:2 http://deb.debian.org/debian-security bookworm-security/main amd64 libssl3 amd64 3.0.22-1~deb12u2 [2040 kB]
+#5 31.52 debconf: delaying package configuration, since apt-utils is not installed
+#5 31.54 Fetched 11.4 MB in 9s (1220 kB/s)
+#5 31.57 Selecting previously unselected package libicu72:amd64.
+#5 31.57 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 6096 files and directories currently installed.)
+#5 31.59 Preparing to unpack .../libicu72_72.1-3+deb12u1_amd64.deb ...
+#5 31.61 Unpacking libicu72:amd64 (72.1-3+deb12u1) ...
+#5 32.15 Selecting previously unselected package libssl3:amd64.
+#5 32.15 Preparing to unpack .../libssl3_3.0.22-1~deb12u2_amd64.deb ...
+#5 32.16 Unpacking libssl3:amd64 (3.0.22-1~deb12u2) ...
+#5 32.32 Setting up libicu72:amd64 (72.1-3+deb12u1) ...
+#5 32.35 Setting up libssl3:amd64 (3.0.22-1~deb12u2) ...
+#5 32.37 Processing triggers for libc-bin (2.36-9+deb12u14) ...
+#5 DONE 32.5s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 2.1s done
+#6 exporting manifest sha256:4d0a77caa6ce32abd7604e449109118f99bf3d2b156c5b22f3fe493db8e3813c 0.0s done
+#6 exporting config sha256:5076ed6986d377add43869f2aafb7ecccb3973fba1438827893a9e5b23a2a971 0.0s done
+#6 exporting attestation manifest sha256:e441f2ba80892831b165ed918f8372c06e3f356b11960f042f6aa0700f18c344 0.0s done
+#6 exporting manifest list sha256:525251bfd7fcfa7dd42b2738c7db35c2ca41b531b339c8f7a6da594f3036b698
+#6 exporting manifest list sha256:525251bfd7fcfa7dd42b2738c7db35c2ca41b531b339c8f7a6da594f3036b698 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:deb done
+#6 unpacking to docker.io/library/bsa-filestorage-base:deb
+#6 unpacking to docker.io/library/bsa-filestorage-base:deb 0.4s done
+#6 DONE 2.6s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/to23j818074x94nu4x40d9thh

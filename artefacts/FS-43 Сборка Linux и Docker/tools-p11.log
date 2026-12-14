@@ -1,0 +1,320 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [p11 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.1s done
+#4 DONE 0.1s
+
+#4 [p11 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 DONE 0.3s
+
+#4 [p11 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 extracting sha256:1d32bbdd8a35a46c14f20d1eeb28130256717863a0615e4f860363f69792adf1
+#4 extracting sha256:1d32bbdd8a35a46c14f20d1eeb28130256717863a0615e4f860363f69792adf1 1.9s done
+#4 DONE 2.2s
+
+#4 [p11 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 extracting sha256:c7cd105475af997d9bfc38ae4145db77db51afe031c3f683e545fbfc7d4a042f 0.1s done
+#4 DONE 2.2s
+
+#5 [p11 2/2] RUN apt-get update && apt-get install -y rpm-build && useradd -m builder
+#5 0.785 Get:1 http://ftp.altlinux.org p11/branch/x86_64 release [4210B]
+#5 0.880 Get:2 http://ftp.altlinux.org p11/branch/x86_64-i586 release [1665B]
+#5 0.880 Get:3 http://ftp.altlinux.org p11/branch/noarch release [2831B]
+#5 1.090 Fetched 8706B in 0s (20.7kB/s)
+#5 1.090 Get:1 http://ftp.altlinux.org p11/branch/x86_64/classic pkglist [29.2MB]
+#5 52.35 Get:2 http://ftp.altlinux.org p11/branch/x86_64/classic release [137B]
+#5 52.35 Get:3 http://ftp.altlinux.org p11/branch/x86_64-i586/classic pkglist [19.9MB]
+#5 98.07 Get:4 http://ftp.altlinux.org p11/branch/x86_64-i586/classic release [142B]
+#5 98.07 Get:5 http://ftp.altlinux.org p11/branch/noarch/classic pkglist [7993kB]
+#5 116.4 Get:6 http://ftp.altlinux.org p11/branch/noarch/classic release [137B]
+#5 117.3 Fetched 57.1MB in 1m56s (491kB/s)
+#5 117.3 Reading Package Lists...
+#5 121.3 Building Dependency Tree...
+#5 122.0 Reading Package Lists...
+#5 122.0 Building Dependency Tree...
+#5 123.0 The following extra packages will be installed:
+#5 123.0   autoconf                   glibc-locales          libtool
+#5 123.0   autoconf-common            glibc-nss              libtool-common
+#5 123.0   autoconf_2.71              glibc-preinstall       libtool_2.4
+#5 123.0   automake                   glibc-pthread          libtsan2
+#5 123.0   automake-common            glibc-timezones        libubsan1
+#5 123.0   automake_1.16              glibc-utils            libvtv0
+#5 123.0   binutils                   gnu-config             libxml2
+#5 123.0   bison                      iconv                  libzio
+#5 123.0   bison-runtime              info-install           m4
+#5 123.0   chkconfig                  kernel-headers-common  make
+#5 123.0   cpp                        libasan8               patch
+#5 123.0   cpp13                      libasm                 perl-CPAN-Meta-Requirements
+#5 123.0   debugedit                  libatomic1             perl-base
+#5 123.0   elfutils                   libbeecrypt7           perl-threads
+#5 123.0   emacs-base                 libcrypt-devel         pkg-config
+#5 123.0   file                       libctf-nobfd0          procps
+#5 123.0   gcc                        libdw                  psmisc
+#5 123.0   gcc-common                 libhwasan0             rpm
+#5 123.0   gcc13                      libitm1                rpm-build-file
+#5 123.0   gettext                    liblsan0               rpm-build-perl
+#5 123.0   gettext-tools              libmagic               rpm-macros-python
+#5 123.0   glib2                      libmpc3                rpm-macros-python3
+#5 123.0   glib2-locales              libmpfr6               rpm-macros-systemd
+#5 123.0   glibc                      libproc2_1             rpmspec
+#5 123.0   glibc-core                 librpm                 service
+#5 123.0   glibc-devel                librpm7                sysvinit-utils
+#5 123.0   glibc-gconv-modules        librpmbuild            tzdata
+#5 123.0   glibc-kernheaders          librpmbuild7           which
+#5 123.0   glibc-kernheaders-generic  libseccomp             xml-common
+#5 123.0   glibc-kernheaders-x86      libsframe1
+#5 123.0 The following packages will be upgraded
+#5 123.0   glibc-core  glibc-preinstall  librpm7  perl-base  rpm
+#5 123.0 The following NEW packages will be installed:
+#5 123.0   autoconf                   glibc-locales          libtool-common
+#5 123.0   autoconf-common            glibc-nss              libtool_2.4
+#5 123.0   autoconf_2.71              glibc-pthread          libtsan2
+#5 123.0   automake                   glibc-timezones        libubsan1
+#5 123.0   automake-common            glibc-utils            libvtv0
+#5 123.0   automake_1.16              gnu-config             libxml2
+#5 123.0   binutils                   iconv                  libzio
+#5 123.0   bison                      info-install           m4
+#5 123.0   bison-runtime              kernel-headers-common  make
+#5 123.0   chkconfig                  libasan8               patch
+#5 123.0   cpp                        libasm                 perl-CPAN-Meta-Requirements
+#5 123.0   cpp13                      libatomic1             perl-threads
+#5 123.0   debugedit                  libbeecrypt7           pkg-config
+#5 123.0   elfutils                   libcrypt-devel         procps
+#5 123.0   emacs-base                 libctf-nobfd0          psmisc
+#5 123.0   file                       libdw                  rpm-build
+#5 123.0   gcc                        libhwasan0             rpm-build-file
+#5 123.0   gcc-common                 libitm1                rpm-build-perl
+#5 123.0   gcc13                      liblsan0               rpm-macros-python
+#5 123.0   gettext                    libmagic               rpm-macros-python3
+#5 123.0   gettext-tools              libmpc3                rpm-macros-systemd
+#5 123.0   glib2                      libmpfr6               rpmspec
+#5 123.0   glib2-locales              libproc2_1             service
+#5 123.0   glibc                      librpm                 sysvinit-utils
+#5 123.0   glibc-devel                librpmbuild            tzdata
+#5 123.0   glibc-gconv-modules        librpmbuild7           which
+#5 123.0   glibc-kernheaders          libseccomp             xml-common
+#5 123.0   glibc-kernheaders-generic  libsframe1
+#5 123.0   glibc-kernheaders-x86      libtool
+#5 123.4 5 upgraded, 85 newly installed, 0 removed and 30 not upgraded.
+#5 123.4 Need to get 67.0MB of archives.
+#5 123.4 After unpacking 415MB of additional disk space will be used.
+#5 123.4 Get:1 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-preinstall 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [281kB]
+#5 123.9 Get:2 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-core 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [1611kB]
+#5 124.1 Get:3 http://ftp.altlinux.org p11/branch/x86_64/classic perl-base 1:5.38.4-alt1.p11:p11+415674.400.4.1@1776697020 [1996kB]
+#5 124.6 Get:4 http://ftp.altlinux.org p11/branch/x86_64/classic librpm7 4.13.0.1-alt45:p11+418689.100.2.1@1781016121 [353kB]
+#5 124.7 Get:5 http://ftp.altlinux.org p11/branch/x86_64/classic rpm 4.13.0.1-alt45:p11+418689.100.2.1@1781016121 [437kB]
+#5 124.7 Get:6 http://ftp.altlinux.org p11/branch/noarch/classic autoconf-common 0.3.2-alt1:sisyphus+264199.100.1.1@1609281515 [3426B]
+#5 124.7 Get:7 http://ftp.altlinux.org p11/branch/x86_64/classic m4 1.4.19.0.15.bb35-alt1:sisyphus+336930.2000.1.1@1703106995 [190kB]
+#5 124.8 Get:8 http://ftp.altlinux.org p11/branch/noarch/classic gnu-config 2023.01.21-alt1:sisyphus+313857.100.1.1@1674301506 [29.9kB]
+#5 124.8 Get:9 http://ftp.altlinux.org p11/branch/noarch/classic autoconf_2.71 2.71-alt3:sisyphus+327753.100.1.1@1692735633 [613kB]
+#5 125.0 Get:10 http://ftp.altlinux.org p11/branch/noarch/classic autoconf 2:2.71-alt1:sisyphus+325013.300.1.1@1690141700 [5216B]
+#5 125.0 Get:11 http://ftp.altlinux.org p11/branch/noarch/classic automake-common 0.4.2-alt1:sisyphus+264199.200.1.1@1609281542 [3482B]
+#5 125.0 Get:12 http://ftp.altlinux.org p11/branch/x86_64/classic perl-threads 1:5.38.4-alt1.p11:p11+415674.400.4.1@1776697020 [63.0kB]
+#5 125.0 Get:13 http://ftp.altlinux.org p11/branch/noarch/classic automake_1.16 1.16.5-alt1:sisyphus+325642.300.5.1@1690582104 [624kB]
+#5 125.1 Get:14 http://ftp.altlinux.org p11/branch/noarch/classic automake 1:1.16-alt1:sisyphus+226889.100.2.1@1554763109 [3090B]
+#5 125.1 Get:15 http://ftp.altlinux.org p11/branch/x86_64/classic libctf-nobfd0 1:2.41-alt2:p11+425562.100.1.1@1784279362 [115kB]
+#5 125.1 Get:16 http://ftp.altlinux.org p11/branch/x86_64/classic libsframe1 1:2.41-alt2:p11+425562.100.1.1@1784279362 [38.3kB]
+#5 125.1 Get:17 http://ftp.altlinux.org p11/branch/x86_64/classic binutils 1:2.41-alt2:p11+425562.100.1.1@1784279362 [5007kB]
+#5 126.0 Get:18 http://ftp.altlinux.org p11/branch/noarch/classic bison-runtime 3.8.2-alt1:sisyphus+336930.400.1.1@1703105149 [22.4kB]
+#5 126.0 Get:19 http://ftp.altlinux.org p11/branch/x86_64/classic bison 3.8.2-alt1:sisyphus+336930.400.1.1@1703105149 [729kB]
+#5 126.2 Get:20 http://ftp.altlinux.org p11/branch/x86_64/classic chkconfig 1.3.59-alt4:p11+348779.100.1.1@1716502552 [119kB]
+#5 126.2 Get:21 http://ftp.altlinux.org p11/branch/x86_64/classic gcc-common 1.4.28-alt1:sisyphus+348678.100.1.1@1716396142 [14.3kB]
+#5 126.2 Get:22 http://ftp.altlinux.org p11/branch/x86_64/classic libmpfr6 4.2.1-alt1:sisyphus+327740.100.1.1@1692720847 [303kB]
+#5 126.4 Get:23 http://ftp.altlinux.org p11/branch/x86_64/classic libmpc3 1.3.1-alt1:sisyphus+322962.200.2.1@1686691678 [58.1kB]
+#5 126.4 Get:24 http://ftp.altlinux.org p11/branch/x86_64/classic cpp13 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [10.0MB]
+#5 139.3 Get:25 http://ftp.altlinux.org p11/branch/x86_64/classic cpp 13-alt1:sisyphus+323337.300.1.1@1687267966 [5411B]
+#5 139.3 Get:26 http://ftp.altlinux.org p11/branch/x86_64/classic libdw 0.191-alt1:sisyphus+347509.100.1.1@1714859321 [220kB]
+#5 139.7 Get:27 http://ftp.altlinux.org p11/branch/x86_64/classic debugedit 5.0.0.27.6dd2-alt1:sisyphus+347441.100.1.1@1714777408 [46.8kB]
+#5 139.8 Get:28 http://ftp.altlinux.org p11/branch/x86_64/classic libasm 0.191-alt1:sisyphus+347509.100.1.1@1714859321 [26.4kB]
+#5 139.9 Get:29 http://ftp.altlinux.org p11/branch/x86_64/classic elfutils 0.191-alt1:sisyphus+347509.100.1.1@1714859321 [428kB]
+#5 140.6 Get:30 http://ftp.altlinux.org p11/branch/noarch/classic emacs-base 0.0.11-alt1:sisyphus+307458.200.1.1@1664286951 [16.4kB]
+#5 140.6 Get:31 http://ftp.altlinux.org p11/branch/x86_64/classic libseccomp 2.6.1-alt1:p11+431709.100.2.1@1789652265 [47.1kB]
+#5 140.7 Get:32 http://ftp.altlinux.org p11/branch/x86_64/classic libmagic 5.45-alt1:p11+348779.700.1.1@1716502839 [81.8kB]
+#5 140.9 Get:33 http://ftp.altlinux.org p11/branch/x86_64/classic file 5.45-alt1:p11+348779.700.1.1@1716502839 [720kB]
+#5 142.0 Get:34 http://ftp.altlinux.org p11/branch/noarch/classic glibc-kernheaders-generic 6.18-alt1:p11+413702.100.2.1@1775223363 [1506kB]
+#5 144.1 Get:35 http://ftp.altlinux.org p11/branch/noarch/classic glibc-kernheaders-x86 6.18-alt1:p11+413702.100.2.1@1775223363 [62.6kB]
+#5 144.2 Get:36 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-kernheaders 6.18-alt1:p11+413702.100.2.1@1775223363 [17.3kB]
+#5 144.2 Get:37 http://ftp.altlinux.org p11/branch/x86_64/classic sysvinit-utils 3.00-alt2:p11+349606.100.1.1@1716833073 [47.5kB]
+#5 144.3 Get:38 http://ftp.altlinux.org p11/branch/x86_64/classic psmisc 23.6-alt3:p11+349381.100.1.1@1716737260 [151kB]
+#5 144.4 Get:39 http://ftp.altlinux.org p11/branch/x86_64/classic service 0.5.34-alt1:p11+404496.100.1.1@1767600927 [53.7kB]
+#5 144.5 Get:40 http://ftp.altlinux.org p11/branch/x86_64/classic kernel-headers-common 1.2.9-alt1:sisyphus+320648.100.1.1@1684309073 [14.2kB]
+#5 144.5 Get:41 http://ftp.altlinux.org p11/branch/noarch/classic glib2-locales 2.84.4-alt1:p11+396318.100.2.1@1760211330 [1267kB]
+#5 146.0 Get:42 http://ftp.altlinux.org p11/branch/x86_64/classic glib2 2.84.4-alt1:p11+396318.100.2.1@1760211330 [986kB]
+#5 147.1 Get:43 http://ftp.altlinux.org p11/branch/x86_64/classic pkg-config 0.29.2-alt3:p11+349359.100.1.1@1716728182 [49.9kB]
+#5 147.2 Get:44 http://ftp.altlinux.org p11/branch/x86_64/classic libcrypt-devel 4.4.36-alt1:sisyphus+335411.100.1.1@1701329049 [18.6kB]
+#5 147.2 Get:45 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-pthread 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [62.0kB]
+#5 147.3 Get:46 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-nss 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [73.0kB]
+#5 147.4 Get:47 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-locales 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [14.1MB]
+#5 173.7 Get:48 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-gconv-modules 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [1144kB]
+#5 176.4 Get:49 http://ftp.altlinux.org p11/branch/x86_64/classic iconv 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [77.9kB]
+#5 176.6 Get:50 http://ftp.altlinux.org p11/branch/noarch/classic tzdata 2026e-alt0.p11.1:p11+436974.140.3.1@1792498903 [401kB]
+#5 177.4 Get:51 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-timezones 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [82.7kB]
+#5 177.6 Get:52 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-utils 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [433kB]
+#5 178.4 Get:53 http://ftp.altlinux.org p11/branch/x86_64/classic glibc 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [46.7kB]
+#5 178.5 Get:54 http://ftp.altlinux.org p11/branch/x86_64/classic glibc-devel 6:2.38.0.223.f053ff-alt1.p11.1:p11+422743.100.3.2@1782898848 [2172kB]
+#5 182.9 Get:55 http://ftp.altlinux.org p11/branch/x86_64/classic libatomic1 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [43.2kB]
+#5 183.0 Get:56 http://ftp.altlinux.org p11/branch/x86_64/classic libasan8 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [437kB]
+#5 184.1 Get:57 http://ftp.altlinux.org p11/branch/x86_64/classic libtsan2 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [385kB]
+#5 185.1 Get:58 http://ftp.altlinux.org p11/branch/x86_64/classic libitm1 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [59.8kB]
+#5 185.1 Get:59 http://ftp.altlinux.org p11/branch/x86_64/classic libhwasan0 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [218kB]
+#5 185.8 Get:60 http://ftp.altlinux.org p11/branch/x86_64/classic liblsan0 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [212kB]
+#5 186.4 Get:61 http://ftp.altlinux.org p11/branch/x86_64/classic libubsan1 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [200kB]
+#5 186.9 Get:62 http://ftp.altlinux.org p11/branch/x86_64/classic libvtv0 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [45.7kB]
+#5 187.0 Get:63 http://ftp.altlinux.org p11/branch/x86_64/classic gcc13 13.2.1-alt3:sisyphus+339335.100.1.1@1706563486 [13.3MB]
+#5 229.7 Get:64 http://ftp.altlinux.org p11/branch/x86_64/classic gcc 13-alt1:sisyphus+323337.300.1.1@1687267966 [7138B]
+#5 229.7 Get:65 http://ftp.altlinux.org p11/branch/x86_64/classic gettext 0.21-alt2:sisyphus+328153.300.3.1@1693315380 [87.5kB]
+#5 230.0 Get:66 http://ftp.altlinux.org p11/branch/noarch/classic xml-common 0.6.3-alt15:sisyphus+276099.100.1.1@1624817971 [21.4kB]
+#5 230.0 Get:67 http://ftp.altlinux.org p11/branch/x86_64/classic libxml2 1:2.12.10-alt3:p11+438062.100.4.1@1793344761 [605kB]
+#5 233.5 Get:68 http://ftp.altlinux.org p11/branch/x86_64/classic gettext-tools 0.21-alt2:sisyphus+328153.300.3.1@1693315380 [1668kB]
+#5 238.9 Get:69 http://ftp.altlinux.org p11/branch/x86_64/classic libzio 1.06-alt1:p11+349029.100.1.2@1716613752 [15.6kB]
+#5 239.0 Get:70 http://ftp.altlinux.org p11/branch/x86_64/classic info-install 7.1-alt1:sisyphus+338907.200.3.1@1706718831 [33.9kB]
+#5 239.1 Get:71 http://ftp.altlinux.org p11/branch/x86_64/classic libbeecrypt7 4.2.1-alt8:p11+348779.500.1.1@1716502739 [86.2kB]
+#5 239.4 Get:72 http://ftp.altlinux.org p11/branch/x86_64/classic libproc2_1 4.0.7-alt2:p11+438925.200.2.1@1794384209 [61.6kB]
+#5 239.6 Get:73 http://ftp.altlinux.org p11/branch/x86_64/classic librpm 4.0.4.212-alt1:p11+418655.300.5.1@1782823081 [326kB]
+#5 240.9 Get:74 http://ftp.altlinux.org p11/branch/x86_64/classic librpmbuild 4.0.4.212-alt1:p11+418655.300.5.1@1782823081 [171kB]
+#5 241.6 Get:75 http://ftp.altlinux.org p11/branch/x86_64/classic librpmbuild7 4.13.0.1-alt45:p11+418689.100.2.1@1781016121 [147kB]
+#5 242.2 Get:76 http://ftp.altlinux.org p11/branch/x86_64/classic libtool-common 0.2.3-alt1:p11+349000.100.1.1@1716588432 [7119B]
+#5 242.2 Get:77 http://ftp.altlinux.org p11/branch/x86_64/classic libtool_2.4 2.4.7-alt5:sisyphus+341963.200.3.1@1711659208 [395kB]
+#5 243.3 Get:78 http://ftp.altlinux.org p11/branch/noarch/classic libtool 3:2.4.2-alt7@1533461531 [2738B]
+#5 243.3 Get:79 http://ftp.altlinux.org p11/branch/x86_64/classic make 2:4.4.0-alt2:p11+349160.100.1.1@1716618644 [497kB]
+#5 244.5 Get:80 http://ftp.altlinux.org p11/branch/x86_64/classic patch 2.7.6.0.27.7623-alt1:sisyphus+336930.2300.1.1@1703107341 [101kB]
+#5 244.6 Get:81 http://ftp.altlinux.org p11/branch/noarch/classic perl-CPAN-Meta-Requirements 2.143-alt1:sisyphus+323462.100.1.1@1687421801 [15.4kB]
+#5 244.7 Get:82 http://ftp.altlinux.org p11/branch/x86_64/classic procps 4.0.7-alt2:p11+438925.200.2.1@1794384209 [292kB]
+#5 245.6 Get:83 http://ftp.altlinux.org p11/branch/x86_64/classic rpm-build-file 4.26-alt18:p11+349465.100.1.1@1716791164 [142kB]
+#5 246.1 Get:84 http://ftp.altlinux.org p11/branch/noarch/classic rpm-build-perl 0.85-alt6:sisyphus+335974.100.1.1@1701887945 [37.0kB]
+#5 246.2 Get:85 http://ftp.altlinux.org p11/branch/noarch/classic rpm-macros-python 0.43.2-alt1:sisyphus+271106.100.1.1@1619868598 [22.3kB]
+#5 246.3 Get:86 http://ftp.altlinux.org p11/branch/noarch/classic rpm-macros-python3 0.1.29-alt1:p11+398031.540.1.1@1762796334 [22.0kB]
+#5 246.3 Get:87 http://ftp.altlinux.org p11/branch/noarch/classic rpm-macros-systemd 6-alt2:p11+356646.100.26.1@1729360985 [5995B]
+#5 246.4 Get:88 http://ftp.altlinux.org p11/branch/x86_64/classic rpmspec 4.13.0.1-alt45:p11+418689.100.2.1@1781016121 [94.6kB]
+#5 246.7 Get:89 http://ftp.altlinux.org p11/branch/x86_64/classic which 2.20-alt2.qa1:p11+349768.100.1.1@1716936615 [22.1kB]
+#5 246.8 Get:90 http://ftp.altlinux.org p11/branch/x86_64/classic rpm-build 4.0.4.212-alt1:p11+418655.300.5.1@1782823081 [182kB]
+#5 247.5 Fetched 67.0MB in 2m4s (539kB/s)
+#5 247.5 Committing changes...
+#5 247.6 Preparing...                            ################################# [100%]
+#5 247.6 Updating / installing...
+#5 247.6  1: gnu-config-2023.01.21-alt1          ################################# [  1%]
+#5 247.7  2: automake-common-0.4.2-alt1          ################################# [  2%]
+#5 247.7  3: glibc-kernheaders-generic-6.18-alt1 ################################# [  3%]
+#5 248.0  4: glibc-kernheaders-x86-6.18-alt1     ################################# [  4%]
+#5 248.0  5: glibc-kernheaders-6.18-alt1         ################################# [  5%]
+#5 248.0  6: autoconf-common-0.3.2-alt1          ################################# [  6%]
+#5 248.1  7: xml-common-0.6.3-alt15              ################################# [  7%]
+#5 248.1  8: libubsan1-13.2.1-alt3               ################################# [  8%]
+#5 248.1  9: tzdata-2026e-alt0.p11.1             ################################# [  9%]
+#5 248.5 10: glib2-locales-2.84.4-alt1           ################################# [ 11%]
+#5 248.7 11: emacs-base-0.0.11-alt1              ################################# [ 12%]
+#5 248.9 12: bison-runtime-3.8.2-alt1            ################################# [ 13%]
+#5 249.0 13: glibc-preinstall-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 14%]
+#5 249.2 14: glibc-core-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 15%]
+#5 249.5 15: perl-base-1:5.38.4-alt1.p11         ################################# [ 16%]
+#5 249.8 16: glibc-pthread-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 17%]
+#5 249.9 17: m4-1.4.19.0.15.bb35-alt1            ################################# [ 18%]
+#5 249.9 18: glibc-utils-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 19%]
+#5 250.0 19: librpm7-4.13.0.1-alt45              ################################# [ 20%]
+#5 250.2 20: rpm-4.13.0.1-alt45                  ################################# [ 21%]
+#5 250.6 21: libmpfr6-4.2.1-alt1                 ################################# [ 22%]
+#5 250.7 22: libdw-0.191-alt1                    ################################# [ 23%]
+#5 250.7 23: libseccomp-2.6.1-alt1               ################################# [ 24%]
+#5 250.8 24: psmisc-23.6-alt3                    ################################# [ 25%]
+#5 250.9 25: libmagic-5.45-alt1                  ################################# [ 26%]
+#5 250.9 26: file-5.45-alt1                      ################################# [ 27%]
+#5 251.1 27: librpmbuild7-4.13.0.1-alt45         ################################# [ 28%]
+#5 251.1 28: rpmspec-4.13.0.1-alt45              ################################# [ 29%]
+#5 251.2 29: debugedit-5.0.0.27.6dd2-alt1        ################################# [ 31%]
+#5 251.3 30: libasm-0.191-alt1                   ################################# [ 32%]
+#5 251.3 31: elfutils-0.191-alt1                 ################################# [ 33%]
+#5 251.4 32: libmpc3-1.3.1-alt1                  ################################# [ 34%]
+#5 251.4 33: rpm-macros-python-0.43.2-alt1       ################################# [ 35%]
+#5 251.5 34: rpm-macros-python3-0.1.29-alt1      ################################# [ 36%]
+#5 251.5 35: rpm-macros-systemd-6-alt2           ################################# [ 37%]
+#5 251.5 36: autoconf_2.71-2.71-alt3             ################################# [ 38%]
+#5 251.7 37: autoconf-2:2.71-alt1                ################################# [ 39%]
+#5 251.7 38: bison-3.8.2-alt1                    ################################# [ 40%]
+#5 251.9 39: glibc-nss-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 41%]
+#5 252.0 40: glibc-locales-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 42%]
+#5 256.2 41: glibc-gconv-modules-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 43%]
+#5 256.5 42: iconv-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 44%]
+#5 256.7 43: glibc-timezones-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 45%]
+#5 256.7 44: glibc-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 46%]
+#5 256.7 45: perl-threads-1:5.38.4-alt1.p11      ################################# [ 47%]
+#5 256.8 46: automake_1.16-1.16.5-alt1           ################################# [ 48%]
+#5 256.9 47: automake-1:1.16-alt1                ################################# [ 49%]
+#5 256.9 48: perl-CPAN-Meta-Requirements-2.143-alt1 ################################# [ 51%]
+#5 256.9 49: rpm-build-perl-0.85-alt6            ################################# [ 52%]
+#5 257.0 50: libctf-nobfd0-1:2.41-alt2           ################################# [ 53%]
+#5 257.0 51: libsframe1-1:2.41-alt2              ################################# [ 54%]
+#5 257.1 52: binutils-1:2.41-alt2                ################################# [ 55%]
+#5 257.8 53: chkconfig-1.3.59-alt4               ################################# [ 56%]
+#5 257.8 54: gcc-common-1.4.28-alt1              ################################# [ 57%]
+#5 257.9 55: cpp13-13.2.1-alt3                   ################################# [ 58%]
+#5 259.2 56: cpp-13-alt1                         ################################# [ 59%]
+#5 259.3 57: sysvinit-utils-3.00-alt2            ################################# [ 60%]
+#5 259.3 58: service-0.5.34-alt1                 ################################# [ 61%]
+#5 259.5 59: kernel-headers-common-1.2.9-alt1    ################################# [ 62%]
+#5 260.0 60: glib2-2.84.4-alt1                   ################################# [ 63%]
+#5 260.1 61: pkg-config-0.29.2-alt3              ################################# [ 64%]
+#5 260.2 62: libcrypt-devel-4.4.36-alt1          ################################# [ 65%]
+#5 260.3 63: glibc-devel-6:2.38.0.223.f053ff-alt1.p11.1 ################################# [ 66%]
+#5 260.6 64: libatomic1-13.2.1-alt3              ################################# [ 67%]
+#5 260.7 65: libasan8-13.2.1-alt3                ################################# [ 68%]
+#5 260.8 66: libtsan2-13.2.1-alt3                ################################# [ 69%]
+#5 260.8 67: libitm1-13.2.1-alt3                 ################################# [ 71%]
+#5 260.8 68: libhwasan0-13.2.1-alt3              ################################# [ 72%]
+#5 260.9 69: liblsan0-13.2.1-alt3                ################################# [ 73%]
+#5 260.9 70: libvtv0-13.2.1-alt3                 ################################# [ 74%]
+#5 261.0 71: gcc13-13.2.1-alt3                   ################################# [ 75%]
+#5 262.6 72: gcc-13-alt1                         ################################# [ 76%]
+#5 262.7 73: gettext-0.21-alt2                   ################################# [ 77%]
+#5 262.7 74: libxml2-1:2.12.10-alt3              ################################# [ 78%]
+#5 262.8 75: gettext-tools-0.21-alt2             ################################# [ 79%]
+#5 263.1 76: libzio-1.06-alt1                    ################################# [ 80%]
+#5 263.1 77: info-install-7.1-alt1               ################################# [ 81%]
+#5 263.2 78: libbeecrypt7-4.2.1-alt8             ################################# [ 82%]
+#5 263.2 79: librpm-4.0.4.212-alt1               ################################# [ 83%]
+#5 263.3 80: librpmbuild-4.0.4.212-alt1          ################################# [ 84%]
+#5 263.4 81: libproc2_1-4.0.7-alt2               ################################# [ 85%]
+#5 263.4 82: procps-4.0.7-alt2                   ################################# [ 86%]
+#5 263.5 83: libtool-common-0.2.3-alt1           ################################# [ 87%]
+#5 263.6 84: libtool_2.4-2.4.7-alt5              ################################# [ 88%]
+#5 263.7 85: libtool-3:2.4.2-alt7                ################################# [ 89%]
+#5 263.7 86: make-2:4.4.0-alt2                   ################################# [ 91%]
+#5 263.8 87: patch-2.7.6.0.27.7623-alt1          ################################# [ 92%]
+#5 263.8 88: rpm-build-file-4.26-alt18           ################################# [ 93%]
+#5 263.9 89: which-2.20-alt2.qa1                 ################################# [ 94%]
+#5 264.1 90: rpm-build-4.0.4.212-alt1            ################################# [ 95%]
+#5 264.1 Cleaning up / removing...
+#5 264.1 91: rpm-4.13.0.1-alt40                  ################################# [ 96%]
+#5 264.2 92: librpm7-4.13.0.1-alt40              ################################# [ 97%]
+#5 264.2 93: perl-base-1:5.38.4-alt1             ################################# [ 98%]
+#5 264.2 94: glibc-core-6:2.38.0.123.650a0-alt1  ################################# [ 99%]
+#5 264.3 95: glibc-preinstall-6:2.38.0.123.650a0-alt1 ################################# [100%]
+#5 264.8 Done.
+#5 264.8 rebuilding database /var/lib/rpm started
+#5 265.0 rebuilding database /var/lib/rpm finished
+#5 DONE 265.2s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 25.0s done
+#6 exporting manifest sha256:3f2d12b503e3654e9a92722411841bb7596d82c24ace9e1fc793fa78c6ebd6cb 0.0s done
+#6 exporting config sha256:9f10d65c49fb6dd874d948ee2a5d604e1445436b0b9595a7f1f38a73f6dbfdf5 0.0s done
+#6 exporting attestation manifest sha256:ad0e208cd05d483d7269a81aa4818939004bff4763fea47102d363c8afce4d05 0.0s done
+#6 exporting manifest list sha256:a06398b76d618645571fcef4c4ffc4b456043b860af15487e700ed1ff9bd06ec
+#6 exporting manifest list sha256:a06398b76d618645571fcef4c4ffc4b456043b860af15487e700ed1ff9bd06ec 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:p11 done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:p11
+#6 unpacking to docker.io/library/bsa-filestorage-tools:p11 5.2s done
+#6 DONE 30.4s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/5hx9q7pdcmntb9dk0pvghqrnc

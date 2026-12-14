@@ -1,0 +1,12 @@
+p10: Pulling from library/alt
+12341ecce294: Pulling fs layer
+40a0b0378898: Pulling fs layer
+12341ecce294: Download complete
+abc15dc3213b: Download complete
+f344fc4f189a: Download complete
+40a0b0378898: Download complete
+40a0b0378898: Pull complete
+12341ecce294: Pull complete
+Digest: sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+Status: Downloaded newer image for alt:p10
+docker.io/library/alt:p10

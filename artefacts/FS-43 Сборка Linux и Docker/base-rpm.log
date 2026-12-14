@@ -1,0 +1,140 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 855B done
+#1 DONE 0.2s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.2s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.2s
+
+#4 [rpm 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#4 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.1s done
+#4 extracting sha256:a6e1651b435264b3cde088b0ae30b2d73098fbaad50eb3a57468bb48d32c57a7 2.6s done
+#4 DONE 2.7s
+
+#5 [rpmbase 2/2] RUN dnf install -y systemd shadow-utils libicu && dnf clean all
+#5 18.29 Rocky Linux 9 - BaseOS                          757 kB/s |  13 MB     00:17    
+#5 49.98 Rocky Linux 9 - AppStream                       564 kB/s |  17 MB     00:30    
+#5 55.11 Rocky Linux 9 - Extras                           10 kB/s |  18 kB     00:01    
+#5 55.82 Package shadow-utils-2:4.9-17.el9.x86_64 is already installed.
+#5 55.86 Dependencies resolved.
+#5 55.86 ================================================================================
+#5 55.86  Package               Arch      Version                        Repo       Size
+#5 55.86 ================================================================================
+#5 55.86 Installing:
+#5 55.86  libicu                x86_64    67.1-10.el9_6                  baseos    9.6 M
+#5 55.86  systemd               x86_64    252-79.el9_9.1.rocky.0.1       baseos    4.0 M
+#5 55.86 Upgrading:
+#5 55.86  systemd-libs          x86_64    252-79.el9_9.1.rocky.0.1       baseos    641 k
+#5 55.86 Installing dependencies:
+#5 55.86  acl                   x86_64    2.4.0-2.el9                    baseos     74 k
+#5 55.86  dbus                  x86_64    1:1.12.20-10.el9               baseos    6.6 k
+#5 55.86  dbus-broker           x86_64    28-10.el9_9                    baseos    170 k
+#5 55.86  dbus-common           noarch    1:1.12.20-10.el9               baseos     13 k
+#5 55.86  kmod-libs             x86_64    28-11.el9                      baseos     62 k
+#5 55.86  libseccomp            x86_64    2.5.6-1.el9                    baseos     69 k
+#5 55.86  systemd-pam           x86_64    252-79.el9_9.1.rocky.0.1       baseos    247 k
+#5 55.86  systemd-rpm-macros    noarch    252-79.el9_9.1.rocky.0.1       baseos     35 k
+#5 55.86 
+#5 55.86 Transaction Summary
+#5 55.86 ================================================================================
+#5 55.86 Install  10 Packages
+#5 55.86 Upgrade   1 Package
+#5 55.86 
+#5 55.87 Total download size: 15 M
+#5 55.87 Downloading Packages:
+#5 59.23 (1/11): dbus-1.12.20-10.el9.x86_64.rpm          2.2 kB/s | 6.6 kB     00:03    
+#5 61.57 (2/11): acl-2.4.0-2.el9.x86_64.rpm               14 kB/s |  74 kB     00:05    
+#5 61.58 (3/11): dbus-common-1.12.20-10.el9.noarch.rpm   5.7 kB/s |  13 kB     00:02    
+#5 62.34 (4/11): dbus-broker-28-10.el9_9.x86_64.rpm       28 kB/s | 170 kB     00:06    
+#5 62.54 (5/11): kmod-libs-28-11.el9.x86_64.rpm           65 kB/s |  62 kB     00:00    
+#5 65.00 (6/11): libseccomp-2.5.6-1.el9.x86_64.rpm        26 kB/s |  69 kB     00:02    
+#5 68.51 (7/11): systemd-pam-252-79.el9_9.1.rocky.0.1.x8  70 kB/s | 247 kB     00:03    
+#5 68.58 (8/11): systemd-rpm-macros-252-79.el9_9.1.rocky 513 kB/s |  35 kB     00:00    
+#5 88.64 (9/11): systemd-libs-252-79.el9_9.1.rocky.0.1.x  32 kB/s | 641 kB     00:20    
+#5 127.3 (10/11): systemd-252-79.el9_9.1.rocky.0.1.x86_6  63 kB/s | 4.0 MB     01:04    
+#5 152.8 (11/11): libicu-67.1-10.el9_6.x86_64.rpm        107 kB/s | 9.6 MB     01:31    
+#5 152.8 --------------------------------------------------------------------------------
+#5 152.8 Total                                           157 kB/s |  15 MB     01:36     
+#5 153.0 Running transaction check
+#5 153.0 Transaction check succeeded.
+#5 153.0 Running transaction test
+#5 153.1 Transaction test succeeded.
+#5 153.1 Running transaction
+#5 153.3   Preparing        :                                                        1/1 
+#5 153.4   Upgrading        : systemd-libs-252-79.el9_9.1.rocky.0.1.x86_64          1/12 
+#5 153.4   Running scriptlet: systemd-libs-252-79.el9_9.1.rocky.0.1.x86_64          1/12 
+#5 153.4   Installing       : systemd-rpm-macros-252-79.el9_9.1.rocky.0.1.noarch    2/12 
+#5 153.4   Installing       : libseccomp-2.5.6-1.el9.x86_64                         3/12 
+#5 153.4   Installing       : kmod-libs-28-11.el9.x86_64                            4/12 
+#5 153.4   Installing       : acl-2.4.0-2.el9.x86_64                                5/12 
+#5 153.4   Installing       : dbus-1:1.12.20-10.el9.x86_64                          6/12 
+#5 153.5   Installing       : systemd-pam-252-79.el9_9.1.rocky.0.1.x86_64           7/12 
+#5 153.5   Running scriptlet: systemd-252-79.el9_9.1.rocky.0.1.x86_64               8/12 
+#5 154.0   Installing       : systemd-252-79.el9_9.1.rocky.0.1.x86_64               8/12 
+#5 154.0   Running scriptlet: systemd-252-79.el9_9.1.rocky.0.1.x86_64               8/12 
+#5 154.1   Installing       : dbus-common-1:1.12.20-10.el9.noarch                   9/12 
+#5 154.1   Running scriptlet: dbus-common-1:1.12.20-10.el9.noarch                   9/12 
+#5 154.2 Created symlink /etc/systemd/system/sockets.target.wants/dbus.socket → /usr/lib/systemd/system/dbus.socket.
+#5 154.2 Created symlink /etc/systemd/user/sockets.target.wants/dbus.socket → /usr/lib/systemd/user/dbus.socket.
+#5 154.2 
+#5 154.2   Running scriptlet: dbus-broker-28-10.el9_9.x86_64                       10/12 
+#5 154.3   Installing       : dbus-broker-28-10.el9_9.x86_64                       10/12 
+#5 154.3   Running scriptlet: dbus-broker-28-10.el9_9.x86_64                       10/12 
+#5 154.3 Created symlink /etc/systemd/system/dbus.service → /usr/lib/systemd/system/dbus-broker.service.
+#5 154.3 Created symlink /etc/systemd/user/dbus.service → /usr/lib/systemd/user/dbus-broker.service.
+#5 154.3 
+#5 154.5   Installing       : libicu-67.1-10.el9_6.x86_64                          11/12 
+#5 154.5   Cleanup          : systemd-libs-252-79.el9_9.rocky.0.1.x86_64           12/12 
+#5 154.5   Running scriptlet: systemd-libs-252-79.el9_9.rocky.0.1.x86_64           12/12 
+#5 154.7   Verifying        : acl-2.4.0-2.el9.x86_64                                1/12 
+#5 154.7   Verifying        : dbus-1:1.12.20-10.el9.x86_64                          2/12 
+#5 154.7   Verifying        : dbus-broker-28-10.el9_9.x86_64                        3/12 
+#5 154.7   Verifying        : dbus-common-1:1.12.20-10.el9.noarch                   4/12 
+#5 154.7   Verifying        : kmod-libs-28-11.el9.x86_64                            5/12 
+#5 154.7   Verifying        : libicu-67.1-10.el9_6.x86_64                           6/12 
+#5 154.7   Verifying        : libseccomp-2.5.6-1.el9.x86_64                         7/12 
+#5 154.7   Verifying        : systemd-252-79.el9_9.1.rocky.0.1.x86_64               8/12 
+#5 154.7   Verifying        : systemd-pam-252-79.el9_9.1.rocky.0.1.x86_64           9/12 
+#5 154.7   Verifying        : systemd-rpm-macros-252-79.el9_9.1.rocky.0.1.noarch   10/12 
+#5 154.7   Verifying        : systemd-libs-252-79.el9_9.1.rocky.0.1.x86_64         11/12 
+#5 154.7   Verifying        : systemd-libs-252-79.el9_9.rocky.0.1.x86_64           12/12 
+#5 154.8 
+#5 154.8 Upgraded:
+#5 154.8   systemd-libs-252-79.el9_9.1.rocky.0.1.x86_64                                  
+#5 154.8 Installed:
+#5 154.8   acl-2.4.0-2.el9.x86_64                                                        
+#5 154.8   dbus-1:1.12.20-10.el9.x86_64                                                  
+#5 154.8   dbus-broker-28-10.el9_9.x86_64                                                
+#5 154.8   dbus-common-1:1.12.20-10.el9.noarch                                           
+#5 154.8   kmod-libs-28-11.el9.x86_64                                                    
+#5 154.8   libicu-67.1-10.el9_6.x86_64                                                   
+#5 154.8   libseccomp-2.5.6-1.el9.x86_64                                                 
+#5 154.8   systemd-252-79.el9_9.1.rocky.0.1.x86_64                                       
+#5 154.8   systemd-pam-252-79.el9_9.1.rocky.0.1.x86_64                                   
+#5 154.8   systemd-rpm-macros-252-79.el9_9.1.rocky.0.1.noarch                            
+#5 154.8 
+#5 154.8 Complete!
+#5 155.1 25 files removed
+#5 DONE 155.2s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 2.8s done
+#6 exporting manifest sha256:efa0f0d4b8c2eebf7d41e52975e0eb9a687a2140c31c1e2d00cda7ce87a8891f 0.0s done
+#6 exporting config sha256:d1f01e10ad830dfc5ee39fcad2970cf6bdb4650037c3f3650ddb47374d8d78c9 0.0s done
+#6 exporting attestation manifest sha256:5e24c424f16bc3597222192bd79f3d0febb12ee5217af26b4a844f0ce94be1a2
+#6 exporting attestation manifest sha256:5e24c424f16bc3597222192bd79f3d0febb12ee5217af26b4a844f0ce94be1a2 0.0s done
+#6 exporting manifest list sha256:f288a73f45c79a336ba7e409c6d88bdf691e957d1d4bf1531e35e0c9346add24 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:rpm done
+#6 unpacking to docker.io/library/bsa-filestorage-base:rpm
+#6 unpacking to docker.io/library/bsa-filestorage-base:rpm 0.7s done
+#6 DONE 3.8s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/gdyehz1opkmnbw7e26ux0n6s6

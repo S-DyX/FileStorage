@@ -26,7 +26,7 @@ namespace FileStorage.Api.Host.Services
                 services[i] = ServiceDescriptor.Singleton<IStartupFilter>(new ReloadableHostFilter());
                 return;
             }
-            throw new InvalidOperationException("Expected ASP.NET Core 6 host filtering registration.");
+            throw new InvalidOperationException("Expected ASP.NET Core host filtering registration.");
         }
 
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>

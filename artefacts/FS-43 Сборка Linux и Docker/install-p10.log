@@ -1,0 +1,55 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 855B 0.0s done
+#1 DONE 0.4s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.2s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [p10base 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#5 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#5 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.2s done
+#5 DONE 0.3s
+
+#6 [p10base 2/2] RUN apt-get update && apt-get install -y $(apt-cache search '^libicu[0-9]' | awk 'NR==1 {print $1}') libssl1.1 systemd
+#6 CACHED
+
+#4 [internal] load build context
+#4 transferring context: 39.09MB 2.9s done
+#4 DONE 3.0s
+
+#7 [p10 1/2] COPY *.rpm /tmp/
+#7 DONE 0.2s
+
+#8 [p10 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.635 Preparing...                            ################################# [100%]
+#8 0.858 Updating / installing...
+#8 0.858 1: bsa-filestorage-10.0.1-alt1.p10      ################################# [100%]
+#8 5.085 Running /usr/lib/rpm/posttrans-filetriggers
+#8 5.091 bsa-filestorage-10.0.1-alt1.p10.x86_64
+#8 DONE 5.3s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 7.1s done
+#9 exporting manifest sha256:367b722fa750b83b9f40bca2b3a2728aa44cb5a9633d21ae5a095a0816d706b8 0.0s done
+#9 exporting config sha256:0edf2dcab7d6946315befc8ac11cf857f3ef89800c391527eb21a84be28fcbb3 0.0s done
+#9 exporting attestation manifest sha256:59b534a33b349c7c31eba40b2af97e4504b46102c5d0c87ff1892b3790576885
+#9 exporting attestation manifest sha256:59b534a33b349c7c31eba40b2af97e4504b46102c5d0c87ff1892b3790576885 0.0s done
+#9 exporting manifest list sha256:45d86ba41f80863dd764ac46d627818d51028f7c5df9d5979c4252153395d572 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:p10-10.0.1 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:p10-10.0.1
+#9 unpacking to docker.io/library/bsa-filestorage-check:p10-10.0.1 1.1s done
+#9 DONE 8.5s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/dri6nvp96jeawcr3aeuqr1z12

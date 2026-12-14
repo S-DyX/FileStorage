@@ -1,0 +1,12 @@
+p11: Pulling from library/alt
+c7cd105475af: Pulling fs layer
+1d32bbdd8a35: Pulling fs layer
+c7cd105475af: Download complete
+6549735c3a6f: Download complete
+69deb00bd472: Download complete
+1d32bbdd8a35: Download complete
+c7cd105475af: Pull complete
+1d32bbdd8a35: Pull complete
+Digest: sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+Status: Downloaded newer image for alt:p11
+docker.io/library/alt:p11

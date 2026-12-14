@@ -1,0 +1,62 @@
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%install): /bin/sh -e /tmp/rpmb-tmp.q3kcYa
++ umask 022
++ /bin/mkdir -p /tmp/tmp.IOFHIsIEzn/rpmbuild/BUILD
++ cd /tmp/tmp.IOFHIsIEzn/rpmbuild/BUILD
++ /bin/chmod -Rf u+rwX -- /tmp/bsa-filestorage-buildroot
++ :
++ /bin/rm -rf -- /tmp/bsa-filestorage-buildroot
++ PATH=/usr/libexec/rpm-build:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ mkdir -p /tmp/bsa-filestorage-buildroot
++ cp -a /tmp/tmp.IOFHIsIEzn/stage/. /tmp/bsa-filestorage-buildroot/
++ /usr/lib/rpm/brp-alt
+Cleaning files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying and fixing files in /tmp/bsa-filestorage-buildroot (binconfig,pkgconfig,libtool,desktop,gnuconfig)
+Checking contents of files in /tmp/bsa-filestorage-buildroot/ (default)
+Compressing files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying systemd units in /tmp/bsa-filestorage-buildroot
+Adjusting library links in /tmp/bsa-filestorage-buildroot
+./usr/lib: (from <cmdline>:0)
+056-debuginfo.brp: WARNING: You have 16 stripped ELF objects. Please compile with debugging information!
+056-debuginfo.brp: WARNING: An excerpt from the list of affected files follows:
+  ./opt/bsa-filestorage/FileStorage.Api.Host
+  ./opt/bsa-filestorage/createdump
+  ./opt/bsa-filestorage/libSystem.Globalization.Native.so
+  ./opt/bsa-filestorage/libSystem.IO.Compression.Native.so
+  ./opt/bsa-filestorage/libSystem.Native.so
+  ./opt/bsa-filestorage/libSystem.Net.Security.Native.so
+  ./opt/bsa-filestorage/libSystem.Security.Cryptography.Native.OpenSsl.so
+  ./opt/bsa-filestorage/libclrgc.so
+  ./opt/bsa-filestorage/libclrgcexp.so
+  ./opt/bsa-filestorage/libclrjit.so
+064-verify_elf.brp: ELF verification disabled
+Splitting links to aliased files under /{,s}bin in /tmp/bsa-filestorage-buildroot
+Processing files: bsa-filestorage-10.0.1-alt1.p11
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+Finding Requires(pre) (using /usr/lib/rpm/find-scriptlet-requires)
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.FcV42w
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: getent groupadd useradd
+Finding Requires(post) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.hYU26O
+shell.req: /tmp/bsa-filestorage-buildroot/.post:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(preun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.rVvwjE
+shell.req: /tmp/bsa-filestorage-buildroot/.preun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(postun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.wN0jUy
+shell.req: /tmp/bsa-filestorage-buildroot/.postun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Requires: libicu74, libssl3, glibc-core, libgcc1, libstdc++6, zlib, systemd
+Requires(pre): shadow-utils, glibc-utils, /bin/sh
+Requires(post): /bin/sh
+Requires(preun): /bin/sh
+Requires(postun): /bin/sh
+Finding debuginfo files (using /usr/lib/rpm/find-debuginfo-files)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.8lwU8X
+Wrote: /tmp/tmp.IOFHIsIEzn/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.1-alt1.p11.x86_64.rpm (w2T16.xzdio)
+Package: /out/bsa-filestorage-10.0.1-alt1.p11.x86_64.rpm

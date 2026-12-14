@@ -23,8 +23,12 @@ ETC_DIR=/etc/bsa-filestorage
 RID="${RID:-linux-x64}"
 SELF_CONTAINED="${SELF_CONTAINED:-false}"
 VERSION="${VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$PROJECT" | head -n 1 | tr -d '\r')}"
-# target framework of the project (net9.0 -> 9.0): the package depends on the matching ASP.NET Core runtime
-TFM="$(sed -n 's:.*<TargetFramework>net\([0-9.]*\)</TargetFramework>.*:\1:p' "$PROJECT" | head -n 1 | tr -d '\r')"
+# Self-contained packages can be built from a publish directory alone.
+if [ "$SELF_CONTAINED" = true ]; then
+	TFM=self-contained
+else
+	TFM="$(sed -n 's:.*<TargetFramework>net\([0-9.]*\)</TargetFramework>.*:\1:p' "$PROJECT" | head -n 1 | tr -d '\r')"
+fi
 OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/out}"
 
 case "$RID" in
@@ -52,7 +56,7 @@ if [ -z "${PUBLISH_DIR:-}" ]; then
 	PUBLISH_DIR="$WORK_DIR/publish"
 	echo "Publishing $PROJECT ($RID, self-contained: $SELF_CONTAINED)"
 	dotnet publish "$PROJECT" -c Release -r "$RID" --self-contained "$SELF_CONTAINED" \
-		-p:UseAppHost=true -p:DebugType=None -p:DebugSymbols=false -o "$PUBLISH_DIR"
+		-p:GeneratePackageOnBuild=false -p:UseAppHost=true -p:DebugType=None -p:DebugSymbols=false -o "$PUBLISH_DIR"
 fi
 [ -f "$PUBLISH_DIR/FileStorage.Api.Host.dll" ] || { echo "FileStorage.Api.Host.dll not found in $PUBLISH_DIR" >&2; exit 1; }
 

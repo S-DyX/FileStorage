@@ -1,12 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Platforms>AnyCPU;x64</Platforms>
     <StartupObject>FileStorage.Api.Host.Program</StartupObject>
     <UserSecretsId>c8b4b51f-91bc-4850-a606-726c78c4f1a8</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
-    <Version>6.0.29</Version>
+    <Version>10.0.1</Version>
     <!-- Limit per-heap segment overhead on many-core storage hosts. Set to 0 at build time for CLR defaults. -->
     <FileStorageGcHeapCount Condition="'$(FileStorageGcHeapCount)' == ''">4</FileStorageGcHeapCount>
   </PropertyGroup>

@@ -1,4 +1,5 @@
-docker run --rm -v "${PWD}:/src" -w /src -e SELF\_CONTAINED=true mcr.microsoft.com/dotnet/sdk:9.0 bash Install/build-deb.sh
+[Сборка, установка и запуск FileStorage API](README.md)
 
-docker run --rm -v "${PWD}:/src" -w /src mcr.microsoft.com/dotnet/sdk:9.0 bash Install/build-rpm.sh
-
+```powershell
+pwsh -NoProfile -File ./Install/build-all.ps1 -Version 10.0.1
+```

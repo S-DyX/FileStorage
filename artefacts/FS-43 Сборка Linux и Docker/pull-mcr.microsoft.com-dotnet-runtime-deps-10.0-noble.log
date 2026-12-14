@@ -1,0 +1,13 @@
+10.0-noble: Pulling from dotnet/runtime-deps
+7a3c1a9aa7f3: Pulling fs layer
+d211f9b150f9: Pulling fs layer
+cbce16e240ca: Pulling fs layer
+7a3c1a9aa7f3: Download complete
+d211f9b150f9: Download complete
+cbce16e240ca: Download complete
+cbce16e240ca: Pull complete
+7a3c1a9aa7f3: Pull complete
+d211f9b150f9: Pull complete
+Digest: sha256:e60a649c0a61044645da005dc5bdc92cb987271f1236c5dcbbe6b3b55dca49e9
+Status: Downloaded newer image for mcr.microsoft.com/dotnet/runtime-deps:10.0-noble
+mcr.microsoft.com/dotnet/runtime-deps:10.0-noble

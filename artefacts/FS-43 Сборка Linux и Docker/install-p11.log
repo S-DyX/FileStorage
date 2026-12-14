@@ -1,0 +1,53 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [p11base 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#5 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#5 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.1s done
+#5 DONE 0.1s
+
+#6 [p11base 2/2] RUN apt-get update && apt-get install -y libicu74 libssl3 systemd
+#6 CACHED
+
+#4 [internal] load build context
+#4 transferring context: 39.09MB 1.8s done
+#4 DONE 1.9s
+
+#7 [p11 1/2] COPY *.rpm /tmp/
+#7 DONE 0.1s
+
+#8 [p11 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.513 Preparing...                            ################################# [100%]
+#8 0.688 Updating / installing...
+#8 0.688 1: bsa-filestorage-10.0.1-alt1.p11      ################################# [100%]
+#8 3.373 Running /usr/lib/rpm/posttrans-filetriggers
+#8 3.377 bsa-filestorage-10.0.1-alt1.p11.x86_64
+#8 DONE 3.4s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 4.7s done
+#9 exporting manifest sha256:2e5806f48f90ebbda02576be100654c234d21e058cc83946bebc99e18d5c59a1 0.0s done
+#9 exporting config sha256:22bce44638558bbae7a8e5c0da2420f24215be0b664bf9deaa9a2f625f190613 0.0s done
+#9 exporting attestation manifest sha256:64964342fb544ee0b37f55b62d13560fec2e8f61f341f57cafac6ea0f0528942 0.0s done
+#9 exporting manifest list sha256:76b2de2a25d70a7953e0f57ec033342a93a877c6e4adabf48a352f2f78b55b9c
+#9 exporting manifest list sha256:76b2de2a25d70a7953e0f57ec033342a93a877c6e4adabf48a352f2f78b55b9c 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:p11-10.0.1 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:p11-10.0.1
+#9 unpacking to docker.io/library/bsa-filestorage-check:p11-10.0.1 0.9s done
+#9 DONE 5.9s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/2qs0usiwguhzmim5s84hf1cw4

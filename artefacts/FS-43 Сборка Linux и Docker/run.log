@@ -1,0 +1,590 @@
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  FileStorage.Core -> D:\Work\FileStorage\FileStorage.Core\bin\Release\net6.0\FileStorage.Core.dll
+  FileStorage.Contracts.Impl -> D:\Work\FileStorage\FileStorage.Contracts.Impl\bin\Release\net6.0\FileStorage.Contracts.Impl.dll
+  FileStorage.Core -> D:\Work\FileStorage\FileStorage.Core\bin\Release\net10.0\FileStorage.Core.dll
+  FileStorage.Api.Host -> D:\Work\FileStorage\FileStorage.Api.Host\bin\Release\net10.0\linux-x64\FileStorage.Api.Host.dll
+  FileStorage.Api.Host -> D:\Work\FileStorage\Install\out\3c5d9841353c4b11bfe5d45fd4d98492\publish\
+Building docker 10.0.1
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.08kB 0.0s done
+#1 DONE 0.0s
+
+#2 [context shared] load .dockerignore
+#2 transferring shared: 2B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for mcr.microsoft.com/dotnet/runtime-deps:10.0-noble
+#3 DONE 0.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 422B done
+#4 DONE 0.0s
+
+#5 [context shared] load from client
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 DONE 0.0s
+
+#7 [final 1/5] FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:e60a649c0a61044645da005dc5bdc92cb987271f1236c5dcbbe6b3b55dca49e9
+#7 resolve mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:e60a649c0a61044645da005dc5bdc92cb987271f1236c5dcbbe6b3b55dca49e9 0.1s done
+#7 DONE 0.1s
+
+#6 [internal] load build context
+#6 transferring context: 211B 0.0s done
+#6 DONE 0.1s
+
+#5 [context shared] load from client
+#5 transferring shared: 18.68kB 0.0s done
+#5 DONE 0.2s
+
+#8 [final 4/5] COPY Install/config/ ./
+#8 CACHED
+
+#9 [final 2/5] WORKDIR /app
+#9 CACHED
+
+#10 [final 3/5] COPY --from=binaries / ./
+#10 CACHED
+
+#11 [final 5/5] RUN chmod 755 FileStorage.Api.Host && mkdir -p /var/bsa/filestorage /var/log/bsa/FileStorage.Api.Host     && chown "1654" /var/bsa/filestorage /var/log/bsa/FileStorage.Api.Host
+#11 CACHED
+
+#12 exporting to image
+#12 exporting layers done
+#12 exporting manifest sha256:e41f579040bd2c8fad1f51453529de87fbe25e83a44a5f659e529193c9f9a058 0.0s done
+#12 exporting config sha256:4a5ab43649278ddb23e59a83250409dc250c95f40567b8b6082401c5c516ff66 done
+#12 exporting attestation manifest sha256:6922f0564b58e9962c1ee0d2c5688a8a874af2c5510ebb9e5929d0f58dc7829d
+#12 exporting attestation manifest sha256:6922f0564b58e9962c1ee0d2c5688a8a874af2c5510ebb9e5929d0f58dc7829d 0.1s done
+#12 exporting manifest list sha256:67f9d78505cda86a130c14e6f9e5fc2010e7af99faf004c957f49947964bfc11 0.0s done
+#12 naming to docker.io/library/bsa-filestorage:10.0.1 done
+#12 unpacking to docker.io/library/bsa-filestorage:10.0.1 0.0s done
+#12 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/t6o0p320p2kc9yqvr7supqhbt
+PASS bsa-filestorage:10.0.1 HTTP count=0 TCP OpenConnection=200 SIGTERM exit=0
+Building deb 10.0.1
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [deb 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#4 DONE 0.1s
+
+#5 [deb 2/2] RUN dpkg-deb --version
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:9ef80218465e5224cc688d52b6d1ecf969b36b5d49bb94bc2830332cfd6712e1 done
+#6 exporting config sha256:b8e8f551af5623fe3f39550e532d74e3717aa3627f64071d013e0d9d1615ea2e 0.0s done
+#6 exporting attestation manifest sha256:70eed1fe3f556deb8b422dcb7e79c9ad28c43003daac175310e912839197f0ca 0.1s done
+#6 exporting manifest list sha256:0d1dfca2223b3b77989e5e17f08a505b963e4b736364c51af57d9ea6f534609c
+#6 exporting manifest list sha256:0d1dfca2223b3b77989e5e17f08a505b963e4b736364c51af57d9ea6f534609c 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:deb done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:deb 0.0s done
+#6 DONE 0.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/ygmulo6p8t2n6a3fc3uml78fz
+dpkg-deb: building package 'bsa-filestorage' in '/out/bsa-filestorage_10.0.1_amd64.deb'.
+Package: /out/bsa-filestorage_10.0.1_amd64.deb
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [debbase 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#4 DONE 0.1s
+
+#5 [debbase 2/2] RUN apt-get update && apt-get install -y --no-install-recommends adduser libssl3 libicu72
+#5 CACHED
+
+#6 [internal] load build context
+#6 transferring context: 35.28MB 1.8s done
+#6 DONE 1.9s
+
+#7 [deb 1/2] COPY *.deb /tmp/
+#7 DONE 0.1s
+
+#8 [deb 2/2] RUN dpkg -i /tmp/*.deb && dpkg-query -W bsa-filestorage
+#8 0.322 Selecting previously unselected package bsa-filestorage.
+#8 0.326 (Reading database ... 6124 files and directories currently installed.)
+#8 0.326 Preparing to unpack .../bsa-filestorage_10.0.1_amd64.deb ...
+#8 0.338 Unpacking bsa-filestorage (10.0.1) ...
+#8 1.468 Setting up bsa-filestorage (10.0.1) ...
+#8 1.578 Adding group `bsafilestorage' (GID 101) ...
+#8 1.640 Done.
+#8 1.668 adduser: Warning: The home dir /var/bsa/filestorage you specified can't be accessed: No such file or directory
+#8 1.668 Adding system user `bsafilestorage' (UID 100) ...
+#8 1.668 Adding new user `bsafilestorage' (UID 100) with group `bsafilestorage' ...
+#8 1.786 Not creating home directory `/var/bsa/filestorage'.
+#8 1.851 bsa-filestorage	10.0.1
+#8 DONE 2.0s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 4.8s done
+#9 exporting manifest sha256:4f347311098d183fa50f9047f3a17f92818c186ef3e4fdd5ae180c9b98014dbe 0.0s done
+#9 exporting config sha256:acebacbcecf94b74f1ce0a9fe820b791bb08e3b06b9fb413e8672f87a64106a4 0.0s done
+#9 exporting attestation manifest sha256:a8efbead4dff4e1ed8bca0e87721bda7dd9171de2d966a2b8271f319d3c0906e
+#9 exporting attestation manifest sha256:a8efbead4dff4e1ed8bca0e87721bda7dd9171de2d966a2b8271f319d3c0906e 0.0s done
+#9 exporting manifest list sha256:c428a54a219f30f59add865f1a6996862c5733304b8697df610a112b127ab2d7 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:deb-10.0.1 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:deb-10.0.1
+#9 unpacking to docker.io/library/bsa-filestorage-check:deb-10.0.1 1.2s done
+#9 DONE 6.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/q5e461kpy6b9nwd2sp5fpic65
+PASS bsa-filestorage-check:deb-10.0.1 HTTP count=0 TCP OpenConnection=200 SIGTERM exit=0
+Building rpm 10.0.1
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [rpm 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#4 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.0s done
+#4 DONE 0.0s
+
+#5 [rpm 2/2] RUN dnf install -y rpm-build && dnf clean all
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:dfbd154af83691885ac321ff9e2c34af20e34d3c0d2cd30d6ebe0f90175a938c done
+#6 exporting config sha256:1a4d30cbeb9c3878fcd191b8d29e75f6cf1ceb1592f415abf8501575bd90dcd2 done
+#6 exporting attestation manifest sha256:6b29ab122fd5e3837c03352cb2b38cc003cac3d5e74fd6067d28bd2d81d3c656
+#6 exporting attestation manifest sha256:6b29ab122fd5e3837c03352cb2b38cc003cac3d5e74fd6067d28bd2d81d3c656 0.0s done
+#6 exporting manifest list sha256:a5d264d0ecf6a6605550e87fd9884d2a3671d193d3dd85bad09a3f72a53c77ca 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:rpm done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:rpm 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/on57tctht297e36768msxb613
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%prep): /bin/sh -e /var/tmp/rpm-tmp.uEAqB9
++ umask 022
++ cd /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILD
++ RPM_EC=0
+++ jobs -p
++ exit 0
+Executing(%build): /bin/sh -e /var/tmp/rpm-tmp.2TmVKD
++ umask 022
++ cd /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILD
++ RPM_EC=0
+++ jobs -p
++ exit 0
+Executing(%install): /bin/sh -e /var/tmp/rpm-tmp.3tzJht
++ umask 022
++ cd /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILD
++ '[' /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64 '!=' / ']'
++ rm -rf /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64
+++ dirname /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64
++ mkdir -p /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT
++ mkdir /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64
++ mkdir -p /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64
++ cp -a /tmp/tmp.9vR3kKqKYH/stage/. /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64/
++ /usr/lib/rpm/check-buildroot
+Processing files: bsa-filestorage-10.0.1-1.el9.x86_64
+warning: absolute symlink: /opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+warning: absolute symlink: /opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Provides: bsa-filestorage = 10.0.1-1.el9 bsa-filestorage(x86-64) = 10.0.1-1.el9
+Requires(interp): /bin/sh /bin/sh /bin/sh /bin/sh
+Requires(rpmlib): rpmlib(CompressedFileNames) <= 3.0.4-1 rpmlib(FileDigests) <= 4.6.0-1 rpmlib(PayloadFilesHavePrefix) <= 4.0-1
+Requires(pre): /bin/sh shadow-utils
+Requires(post): /bin/sh systemd
+Requires(preun): /bin/sh systemd
+Requires(postun): /bin/sh systemd
+Checking for unpackaged file(s): /usr/lib/rpm/check-files /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64
+Wrote: /tmp/tmp.9vR3kKqKYH/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.1-1.el9.x86_64.rpm
+Executing(%clean): /bin/sh -e /var/tmp/rpm-tmp.IV2gIq
++ umask 022
++ cd /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILD
++ /usr/bin/rm -rf /tmp/tmp.9vR3kKqKYH/rpmbuild/BUILDROOT/bsa-filestorage-10.0.1-1.el9.x86_64
++ RPM_EC=0
+++ jobs -p
++ exit 0
+Package: /out/bsa-filestorage-10.0.1-1.el9.x86_64.rpm
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 DONE 0.0s
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [rpmbase 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#5 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.1s done
+#5 DONE 0.1s
+
+#6 [rpmbase 2/2] RUN dnf install -y systemd shadow-utils libicu && dnf clean all
+#6 CACHED
+
+#4 [internal] load build context
+#4 transferring context: 38.25MB 2.2s done
+#4 DONE 2.3s
+
+#7 [rpm 1/2] COPY *.rpm /tmp/
+#7 DONE 0.2s
+
+#8 [rpm 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.590 Verifying...                          ########################################
+#8 0.823 Preparing...                          ########################################
+#8 0.977 Updating / installing...
+#8 0.977 bsa-filestorage-10.0.1-1.el9          ########################################
+#8 1.893 bsa-filestorage-10.0.1-1.el9.x86_64
+#8 DONE 1.9s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 8.0s done
+#9 exporting manifest sha256:8ca1535ba5faff43ae93130d6bed217c67b9aa2fc2ae89ec6ab914fa3f903a7a 0.0s done
+#9 exporting config sha256:ab556dcc9530c5fe71345a91b41a583a5780dfb43b88c8227e765f83dddc41a8 0.0s done
+#9 exporting attestation manifest sha256:21a46a023b804d4a1ca3a1b37ec0684dd6d6f1fee20f08985096a83c2b8e472a 0.0s done
+#9 exporting manifest list sha256:2580a13e77f866a516fe6875513707d47c1c6e2162880c174074e557e4523108
+#9 exporting manifest list sha256:2580a13e77f866a516fe6875513707d47c1c6e2162880c174074e557e4523108 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:rpm-10.0.1 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:rpm-10.0.1
+#9 unpacking to docker.io/library/bsa-filestorage-check:rpm-10.0.1 1.5s done
+#9 DONE 9.7s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/wmibkf7zw75zz2n67l9xt7whv
+PASS bsa-filestorage-check:rpm-10.0.1 HTTP count=0 TCP OpenConnection=200 SIGTERM exit=0
+Building p10 10.0.1
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [p10 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#4 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.0s done
+#4 DONE 0.1s
+
+#5 [p10 2/2] RUN apt-get update && apt-get install -y rpm-build && useradd -m builder
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:a89c4dfcebe2e9135a2661afbf13e7c889254e3841dbdfc4afd569471da57c63 done
+#6 exporting config sha256:de5d8f2901fd57a3252538cc0f24bf3b42d1547da99e3d19b69d2fd231e3fec0 done
+#6 exporting attestation manifest sha256:c2dd8cc3e663361de472adc4c64f34659801e9c1507444dbb429d85a6b4079f2
+#6 exporting attestation manifest sha256:c2dd8cc3e663361de472adc4c64f34659801e9c1507444dbb429d85a6b4079f2 0.1s done
+#6 exporting manifest list sha256:ab4cb10516db2c1232af8eca485690bbd7514fae585563bf33931cfb568013ac
+#6 exporting manifest list sha256:ab4cb10516db2c1232af8eca485690bbd7514fae585563bf33931cfb568013ac 0.1s done
+#6 naming to docker.io/library/bsa-filestorage-tools:p10 done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:p10 0.0s done
+#6 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/xadoit2ijlb3mt84zb6mg436u
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%install): /bin/sh -e /tmp/rpm-tmp.97477
++ umask 022
++ /bin/mkdir -p /tmp/tmp.lr1LJ48Pd5/rpmbuild/BUILD
++ cd /tmp/tmp.lr1LJ48Pd5/rpmbuild/BUILD
++ /bin/chmod -Rf u+rwX -- /tmp/bsa-filestorage-buildroot
++ :
++ /bin/rm -rf -- /tmp/bsa-filestorage-buildroot
++ PATH=/usr/libexec/rpm-build:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ mkdir -p /tmp/bsa-filestorage-buildroot
++ cp -a /tmp/tmp.lr1LJ48Pd5/stage/. /tmp/bsa-filestorage-buildroot/
++ /usr/lib/rpm/brp-alt
+Cleaning files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying and fixing files in /tmp/bsa-filestorage-buildroot (binconfig,pkgconfig,libtool,desktop,gnuconfig)
+Checking contents of files in /tmp/bsa-filestorage-buildroot/ (default)
+Compressing files in /tmp/bsa-filestorage-buildroot (auto)
+Adjusting library links in /tmp/bsa-filestorage-buildroot
+./usr/lib: (from <cmdline>:0)
+056-debuginfo.brp: WARNING: You have 16 stripped ELF objects. Please compile with debugging information!
+056-debuginfo.brp: WARNING: An excerpt from the list of affected files follows:
+  ./opt/bsa-filestorage/FileStorage.Api.Host
+  ./opt/bsa-filestorage/createdump
+  ./opt/bsa-filestorage/libSystem.Globalization.Native.so
+  ./opt/bsa-filestorage/libSystem.IO.Compression.Native.so
+  ./opt/bsa-filestorage/libSystem.Native.so
+  ./opt/bsa-filestorage/libSystem.Net.Security.Native.so
+  ./opt/bsa-filestorage/libSystem.Security.Cryptography.Native.OpenSsl.so
+  ./opt/bsa-filestorage/libclrgc.so
+  ./opt/bsa-filestorage/libclrgcexp.so
+  ./opt/bsa-filestorage/libclrjit.so
+064-verify_elf.brp: ELF verification disabled
+Processing files: bsa-filestorage-10.0.1-alt1.p10
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Finding Requires(pre) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.mJG8IY
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: getent groupadd useradd
+Finding Requires(post) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.WBdpb2
+shell.req: /tmp/bsa-filestorage-buildroot/.post:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(preun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.CErd8Y
+shell.req: /tmp/bsa-filestorage-buildroot/.preun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(postun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.cNpLF0
+shell.req: /tmp/bsa-filestorage-buildroot/.postun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Requires: libicu69, libssl1.1, glibc-core, libgcc1, libstdc++6, zlib, systemd
+Requires(pre): shadow-utils, glibc-utils, /bin/sh
+Requires(post): /bin/sh
+Requires(preun): /bin/sh
+Requires(postun): /bin/sh
+Finding debuginfo files (using /usr/lib/rpm/find-debuginfo-files)
+Executing: /bin/sh -e /tmp/rpm-tmp.tCqGj0
+Wrote: /tmp/tmp.lr1LJ48Pd5/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.1-alt1.p10.x86_64.rpm (w2T16.xzdio)
+Package: /out/bsa-filestorage-10.0.1-alt1.p10.x86_64.rpm
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [p10base 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#4 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.1s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 39.09MB 3.2s done
+#5 DONE 3.3s
+
+#6 [p10base 2/2] RUN apt-get update && apt-get install -y $(apt-cache search '^libicu[0-9]' | awk 'NR==1 {print $1}') libssl1.1 systemd
+#6 CACHED
+
+#7 [p10 1/2] COPY *.rpm /tmp/
+#7 DONE 0.3s
+
+#8 [p10 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 1.215 Preparing...                            ################################# [100%]
+#8 1.624 Updating / installing...
+#8 1.624 1: bsa-filestorage-10.0.1-alt1.p10      ################################# [100%]
+#8 5.670 Running /usr/lib/rpm/posttrans-filetriggers
+#8 5.676 bsa-filestorage-10.0.1-alt1.p10.x86_64
+#8 DONE 5.7s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 6.1s done
+#9 exporting manifest sha256:1ff8327cca5895d1ea6e6b1d627a6bd93022d1f10d6ab3891fae4644c7b5bc4a 0.0s done
+#9 exporting config sha256:64c9f815f38e55534a2a401428ea4ed4c888c390879ff64324cd3e360b58c28d 0.1s done
+#9 exporting attestation manifest sha256:3a6ba940e8fcf690028dc43be220fcc7297c23d11835c7b2f69c9f98dfcab0c2 0.0s done
+#9 exporting manifest list sha256:73fdd1fef1187003d959351b9c7413f1d33ad33095c2c4097a28693a052b57a4 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:p10-10.0.1
+#9 naming to docker.io/library/bsa-filestorage-check:p10-10.0.1 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:p10-10.0.1
+#9 unpacking to docker.io/library/bsa-filestorage-check:p10-10.0.1 1.0s done
+#9 DONE 7.4s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/kz15fnaljl92wq02zp56m5gfu
+PASS bsa-filestorage-check:p10-10.0.1 HTTP count=0 TCP OpenConnection=200 SIGTERM exit=0
+Building p11 10.0.1
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B 0.0s done
+#3 DONE 0.1s
+
+#4 [p11 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.1s done
+#4 DONE 0.1s
+
+#5 [p11 2/2] RUN apt-get update && apt-get install -y rpm-build && useradd -m builder
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:3f2d12b503e3654e9a92722411841bb7596d82c24ace9e1fc793fa78c6ebd6cb done
+#6 exporting config sha256:9f10d65c49fb6dd874d948ee2a5d604e1445436b0b9595a7f1f38a73f6dbfdf5 done
+#6 exporting attestation manifest sha256:0fb2ac18c50207fd7c8c35aa92e6ccde15a87c445e8d6ac89aaf541fc0a6e449
+#6 exporting attestation manifest sha256:0fb2ac18c50207fd7c8c35aa92e6ccde15a87c445e8d6ac89aaf541fc0a6e449 0.1s done
+#6 exporting manifest list sha256:1b9a705b561c0d76d79aa78337898a3836dcf25a5a27a4a67007f41ebb50acca 0.1s done
+#6 naming to docker.io/library/bsa-filestorage-tools:p11 done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:p11 0.0s done
+#6 DONE 0.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/he903n4fc0fdaz3alq08wh70a
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%install): /bin/sh -e /tmp/rpmb-tmp.sKlB62
++ umask 022
++ /bin/mkdir -p /tmp/tmp.eKcSkAoNtr/rpmbuild/BUILD
++ cd /tmp/tmp.eKcSkAoNtr/rpmbuild/BUILD
++ /bin/chmod -Rf u+rwX -- /tmp/bsa-filestorage-buildroot
++ :
++ /bin/rm -rf -- /tmp/bsa-filestorage-buildroot
++ PATH=/usr/libexec/rpm-build:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ mkdir -p /tmp/bsa-filestorage-buildroot
++ cp -a /tmp/tmp.eKcSkAoNtr/stage/. /tmp/bsa-filestorage-buildroot/
++ /usr/lib/rpm/brp-alt
+Cleaning files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying and fixing files in /tmp/bsa-filestorage-buildroot (binconfig,pkgconfig,libtool,desktop,gnuconfig)
+Checking contents of files in /tmp/bsa-filestorage-buildroot/ (default)
+Compressing files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying systemd units in /tmp/bsa-filestorage-buildroot
+Adjusting library links in /tmp/bsa-filestorage-buildroot
+./usr/lib: (from <cmdline>:0)
+056-debuginfo.brp: WARNING: You have 16 stripped ELF objects. Please compile with debugging information!
+056-debuginfo.brp: WARNING: An excerpt from the list of affected files follows:
+  ./opt/bsa-filestorage/FileStorage.Api.Host
+  ./opt/bsa-filestorage/createdump
+  ./opt/bsa-filestorage/libSystem.Globalization.Native.so
+  ./opt/bsa-filestorage/libSystem.IO.Compression.Native.so
+  ./opt/bsa-filestorage/libSystem.Native.so
+  ./opt/bsa-filestorage/libSystem.Net.Security.Native.so
+  ./opt/bsa-filestorage/libSystem.Security.Cryptography.Native.OpenSsl.so
+  ./opt/bsa-filestorage/libclrgc.so
+  ./opt/bsa-filestorage/libclrgcexp.so
+  ./opt/bsa-filestorage/libclrjit.so
+064-verify_elf.brp: ELF verification disabled
+Splitting links to aliased files under /{,s}bin in /tmp/bsa-filestorage-buildroot
+Processing files: bsa-filestorage-10.0.1-alt1.p11
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Finding Requires(pre) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.gpsiv4
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: getent groupadd useradd
+Finding Requires(post) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.phH36K
+shell.req: /tmp/bsa-filestorage-buildroot/.post:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(preun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.MjEYFb
+shell.req: /tmp/bsa-filestorage-buildroot/.preun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(postun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.L3dtu9
+shell.req: /tmp/bsa-filestorage-buildroot/.postun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Requires: libicu74, libssl3, glibc-core, libgcc1, libstdc++6, zlib, systemd
+Requires(pre): shadow-utils, glibc-utils, /bin/sh
+Requires(post): /bin/sh
+Requires(preun): /bin/sh
+Requires(postun): /bin/sh
+Finding debuginfo files (using /usr/lib/rpm/find-debuginfo-files)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.BIoePb
+Wrote: /tmp/tmp.eKcSkAoNtr/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.1-alt1.p11.x86_64.rpm (w2T16.xzdio)
+Package: /out/bsa-filestorage-10.0.1-alt1.p11.x86_64.rpm
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 DONE 0.0s
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [p11base 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.1s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 39.09MB 1.6s done
+#5 DONE 1.7s
+
+#6 [p11base 2/2] RUN apt-get update && apt-get install -y libicu74 libssl3 systemd
+#6 CACHED
+
+#7 [p11 1/2] COPY *.rpm /tmp/
+#7 DONE 0.1s
+
+#8 [p11 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.483 Preparing...                            ################################# [100%]
+#8 0.673 Updating / installing...
+#8 0.673 1: bsa-filestorage-10.0.1-alt1.p11      ################################# [100%]
+#8 3.625 Running /usr/lib/rpm/posttrans-filetriggers
+#8 3.630 bsa-filestorage-10.0.1-alt1.p11.x86_64
+#8 DONE 3.7s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 5.2s done
+#9 exporting manifest sha256:40e3949353f63c2773918ba904c4dc3a587ec1ae89266124f32596aa215f081f 0.0s done
+#9 exporting config sha256:01f1c5c23ab5af81a3057bf05b1af135cfb4ce71f502e875e19a5b3f692786ed 0.0s done
+#9 exporting attestation manifest sha256:f537f63dc0ab8fd7362f8fe8fee4596da6801e8188c79e28af8f33c4f04ac647
+#9 exporting attestation manifest sha256:f537f63dc0ab8fd7362f8fe8fee4596da6801e8188c79e28af8f33c4f04ac647 0.0s done
+#9 exporting manifest list sha256:aa46197caa63871a9604626f607b0bdb898756626ad9981cb7ac8ec3fb2b3f31 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:p11-10.0.1 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:p11-10.0.1
+#9 unpacking to docker.io/library/bsa-filestorage-check:p11-10.0.1 0.9s done
+#9 DONE 6.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/xyzi9yomblwp241bcpki30rr7
+PASS bsa-filestorage-check:p11-10.0.1 HTTP count=0 TCP OpenConnection=200 SIGTERM exit=0
+Verified D:\Work\FileStorage\artefacts\FS-43 Сборка Linux и Docker\10.0.1

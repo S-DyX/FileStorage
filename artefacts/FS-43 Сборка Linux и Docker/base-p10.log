@@ -1,0 +1,159 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 855B 0.0s done
+#1 DONE 0.3s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.3s
+
+#4 [p10 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#4 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.1s done
+#4 extracting sha256:40a0b037889829991233d7bdcfe438ab9c45226328875831a28cb3da5bf549d5 1.9s done
+#4 extracting sha256:12341ecce2945b94112b900c6bc7a244fc54a62de09da40813ca957e379b73bd 0.0s done
+#4 DONE 2.2s
+
+#5 [p10base 2/2] RUN apt-get update && apt-get install -y $(apt-cache search '^libicu[0-9]' | awk 'NR==1 {print $1}') libssl1.1 systemd
+#5 0.713 Get:1 http://ftp.altlinux.org p10/branch/x86_64 release [4215B]
+#5 0.807 Get:2 http://ftp.altlinux.org p10/branch/x86_64-i586 release [1665B]
+#5 0.807 Get:3 http://ftp.altlinux.org p10/branch/noarch release [2836B]
+#5 1.019 Fetched 8716B in 0s (28.7kB/s)
+#5 1.019 Get:1 http://ftp.altlinux.org p10/branch/x86_64/classic pkglist [25.4MB]
+#5 38.66 Get:2 http://ftp.altlinux.org p10/branch/x86_64/classic release [137B]
+#5 38.66 Get:3 http://ftp.altlinux.org p10/branch/x86_64-i586/classic pkglist [18.8MB]
+#5 73.92 Get:4 http://ftp.altlinux.org p10/branch/x86_64-i586/classic release [142B]
+#5 73.92 Get:5 http://ftp.altlinux.org p10/branch/noarch/classic pkglist [7327kB]
+#5 101.5 Get:6 http://ftp.altlinux.org p10/branch/noarch/classic release [137B]
+#5 102.2 Fetched 51.5MB in 1m41s (508kB/s)
+#5 102.2 Reading Package Lists...
+#5 106.2 Building Dependency Tree...
+#5 107.4 Reading Package Lists...
+#5 107.5 Building Dependency Tree...
+#5 108.6 The following extra packages will be installed:
+#5 108.6   acl agetty alternatives ca-certificates ca-trust dbus dbus-tools dmsetup kmod
+#5 108.6   libargon2 libcrypto1.1 libcryptsetup libdbus libdevmapper libexpat libfdisk
+#5 108.6   libjson-c5 libkmod liblz4 libnss-myhostname libnss-systemd libp11-kit
+#5 108.6   libsystemd login losetup lsblk mount msulogin p11-kit-trust pam_systemd
+#5 108.6   rpm-macros-alternatives systemd-boot-efi systemd-modules-common
+#5 108.6   systemd-sysctl-common systemd-tmpfiles-common systemd-utils-filetriggers udev
+#5 108.7 The following packages will be upgraded
+#5 108.7   libp11-kit
+#5 108.7 The following NEW packages will be installed:
+#5 108.7   acl agetty alternatives ca-certificates ca-trust dbus dbus-tools dmsetup kmod
+#5 108.7   libargon2 libcrypto1.1 libcryptsetup libdbus libdevmapper libexpat libfdisk
+#5 108.7   libicu69 libjson-c5 libkmod liblz4 libnss-myhostname libnss-systemd libssl1.1
+#5 108.7   libsystemd login losetup lsblk mount msulogin p11-kit-trust pam_systemd
+#5 108.7   rpm-macros-alternatives systemd systemd-boot-efi systemd-modules-common
+#5 108.7   systemd-sysctl-common systemd-tmpfiles-common systemd-utils-filetriggers udev
+#5 109.1 1 upgraded, 39 newly installed, 0 removed and 14 not upgraded.
+#5 109.1 Need to get 19.2MB of archives.
+#5 109.1 After unpacking 68.1MB of additional disk space will be used.
+#5 109.1 Get:1 http://ftp.altlinux.org p10/branch/x86_64/classic acl 2.3.1-alt1:sisyphus+279621.200.1.1@1626627026 [57.7kB]
+#5 109.4 Get:2 http://ftp.altlinux.org p10/branch/x86_64/classic login 0.60-alt36:sisyphus+278100.100.1.1@1626056541 [23.8kB]
+#5 109.4 Get:3 http://ftp.altlinux.org p10/branch/x86_64/classic agetty 2.39.2-alt0.p10.2:p10+348737.200.2.1@1716530412 [90.3kB]
+#5 109.5 Get:4 http://ftp.altlinux.org p10/branch/noarch/classic rpm-macros-alternatives 0.5.2-alt1:p10+309129.100.2.1@1668066636 [11.7kB]
+#5 109.5 Get:5 http://ftp.altlinux.org p10/branch/noarch/classic alternatives 0.5.2-alt1:p10+309129.100.2.1@1668066636 [24.7kB]
+#5 109.5 Get:6 http://ftp.altlinux.org p10/branch/x86_64/classic libp11-kit 1:0.26.5-alt1:p10+431516.100.3.1@1789542357 [271kB]
+#5 109.6 Get:7 http://ftp.altlinux.org p10/branch/x86_64/classic p11-kit-trust 1:0.26.5-alt1:p10+431516.100.3.1@1789542357 [131kB]
+#5 109.7 Get:8 http://ftp.altlinux.org p10/branch/noarch/classic ca-trust 0.1.6-alt1:p10+344774.100.1.1@1712685728 [13.2kB]
+#5 109.7 Get:9 http://ftp.altlinux.org p10/branch/noarch/classic ca-certificates 2025.02.10-alt1:p10+391776.220.10.1@1757414201 [391kB]
+#5 109.7 Get:10 http://ftp.altlinux.org p10/branch/x86_64/classic libexpat 2.5.0-alt5:p10+415718.100.1.1@1776685398 [92.1kB]
+#5 109.8 Get:11 http://ftp.altlinux.org p10/branch/x86_64/classic liblz4 1:1.9.4-alt1:p10+350711.100.1.1@1718009144 [60.2kB]
+#5 109.8 Get:12 http://ftp.altlinux.org p10/branch/x86_64/classic libsystemd 1:249.17-alt2:p10+340218.100.1.1@1707505676 [330kB]
+#5 109.8 Get:13 http://ftp.altlinux.org p10/branch/x86_64/classic dbus 1.14.10-alt1:p10+342527.100.1.1@1710230133 [146kB]
+#5 109.8 Get:14 http://ftp.altlinux.org p10/branch/x86_64/classic libdbus 1.14.10-alt1:p10+342527.100.1.1@1710230133 [139kB]
+#5 109.8 Get:15 http://ftp.altlinux.org p10/branch/x86_64/classic dbus-tools 1.14.10-alt1:p10+342527.100.1.1@1710230133 [31.2kB]
+#5 109.8 Get:16 http://ftp.altlinux.org p10/branch/x86_64/classic lsblk 2.39.2-alt0.p10.2:p10+348737.200.2.1@1716530412 [131kB]
+#5 110.1 Get:17 http://ftp.altlinux.org p10/branch/x86_64/classic libcrypto1.1 1.1.1w-alt0.p10.4:p10+438569.200.2.1@1793022339 [1309kB]
+#5 110.2 Get:18 http://ftp.altlinux.org p10/branch/x86_64/classic libkmod 30-alt1:p10+321840.100.2.1@1686126783 [46.7kB]
+#5 110.2 Get:19 http://ftp.altlinux.org p10/branch/x86_64/classic kmod 30-alt1:p10+321840.100.2.1@1686126783 [116kB]
+#5 110.2 Get:20 http://ftp.altlinux.org p10/branch/x86_64/classic losetup 2.39.2-alt0.p10.2:p10+348737.200.2.1@1716530412 [104kB]
+#5 110.2 Get:21 http://ftp.altlinux.org p10/branch/x86_64/classic mount 2.39.2-alt0.p10.2:p10+348737.200.2.1@1716530412 [135kB]
+#5 110.2 Get:22 http://ftp.altlinux.org p10/branch/x86_64/classic udev 1:249.17-alt2:p10+340218.100.1.1@1707505676 [1516kB]
+#5 110.5 Get:23 http://ftp.altlinux.org p10/branch/x86_64/classic libdevmapper 1.02.185-alt1:p10+305156.40.6.1@1662130326 [155kB]
+#5 110.5 Get:24 http://ftp.altlinux.org p10/branch/x86_64/classic dmsetup 1.02.185-alt1:p10+305156.40.6.1@1662130326 [112kB]
+#5 110.5 Get:25 http://ftp.altlinux.org p10/branch/x86_64/classic libargon2 20190702-alt1:sisyphus+278291.100.1.1@1626084451 [15.2kB]
+#5 110.5 Get:26 http://ftp.altlinux.org p10/branch/x86_64/classic libjson-c5 0.18-alt0.c10.1:p10+416682.100.1.1@1777454102 [31.4kB]
+#5 110.5 Get:27 http://ftp.altlinux.org p10/branch/x86_64/classic libcryptsetup 2.6.1-alt1:p10+348716.100.1.1@1716455350 [213kB]
+#5 110.6 Get:28 http://ftp.altlinux.org p10/branch/x86_64/classic libfdisk 2.39.2-alt0.p10.2:p10+348737.200.2.1@1716530412 [237kB]
+#5 110.6 Get:29 http://ftp.altlinux.org p10/branch/x86_64/classic libicu69 1:6.9.1-alt2:sisyphus+277632.100.1.1@1625726150 [8813kB]
+#5 114.0 Get:30 http://ftp.altlinux.org p10/branch/x86_64/classic msulogin 1.0-alt1:sisyphus+278100.4500.1.1@1626059577 [9155B]
+#5 114.0 Get:31 http://ftp.altlinux.org p10/branch/x86_64/classic libnss-myhostname 1:249.17-alt2:p10+340218.100.1.1@1707505676 [87.7kB]
+#5 114.1 Get:32 http://ftp.altlinux.org p10/branch/x86_64/classic pam_systemd 1:249.17-alt2:p10+340218.100.1.1@1707505676 [229kB]
+#5 114.4 Get:33 http://ftp.altlinux.org p10/branch/x86_64/classic systemd-boot-efi 1:249.17-alt2:p10+340218.100.1.1@1707505676 [93.4kB]
+#5 114.6 Get:34 http://ftp.altlinux.org p10/branch/noarch/classic systemd-utils-filetriggers 1:249.17-alt2:p10+340218.100.1.1@1707505676 [44.4kB]
+#5 114.6 Get:35 http://ftp.altlinux.org p10/branch/noarch/classic systemd-tmpfiles-common 1:249.17-alt2:p10+340218.100.1.1@1707505676 [45.1kB]
+#5 114.7 Get:36 http://ftp.altlinux.org p10/branch/x86_64/classic systemd-sysctl-common 1:249.17-alt2:p10+340218.100.1.1@1707505676 [46.7kB]
+#5 114.8 Get:37 http://ftp.altlinux.org p10/branch/noarch/classic systemd-modules-common 1:249.17-alt2:p10+340218.100.1.1@1707505676 [44.8kB]
+#5 114.8 Get:38 http://ftp.altlinux.org p10/branch/x86_64/classic systemd 1:249.17-alt2:p10+340218.100.1.1@1707505676 [3495kB]
+#5 123.1 Get:39 http://ftp.altlinux.org p10/branch/x86_64/classic libnss-systemd 1:249.17-alt2:p10+340218.100.1.1@1707505676 [164kB]
+#5 123.6 Get:40 http://ftp.altlinux.org p10/branch/x86_64/classic libssl1.1 1.1.1w-alt0.p10.4:p10+438569.200.2.1@1793022339 [216kB]
+#5 124.3 Fetched 19.2MB in 15s (1245kB/s)
+#5 124.3 Committing changes...
+#5 124.3 Preparing...                            ################################# [100%]
+#5 124.3 Updating / installing...
+#5 124.3  1: libdevmapper-1.02.185-alt1          ################################# [  2%]
+#5 124.4  2: liblz4-1:1.9.4-alt1                 ################################# [  5%]
+#5 124.4  3: libsystemd-1:249.17-alt2            ################################# [  7%]
+#5 124.5  4: libdbus-1.14.10-alt1                ################################# [ 10%]
+#5 124.7  5: systemd-modules-common-1:249.17-alt2 ################################# [ 12%]
+#5 125.1  6: systemd-sysctl-common-1:249.17-alt2 ################################# [ 15%]
+#5 125.4  7: systemd-tmpfiles-common-1:249.17-alt2 ################################# [ 17%]
+#5 125.4  8: systemd-utils-filetriggers-1:249.17-alt2 ################################# [ 20%]
+#5 125.4  9: libnss-myhostname-1:249.17-alt2     ################################# [ 22%]
+#5 125.8 10: msulogin-1.0-alt1                   ################################# [ 24%]
+#5 125.8 11: libfdisk-2.39.2-alt0.p10.2          ################################# [ 27%]
+#5 125.9 12: libjson-c5-0.18-alt0.c10.1          ################################# [ 29%]
+#5 125.9 13: libargon2-20190702-alt1             ################################# [ 32%]
+#5 126.2 14: mount-2.39.2-alt0.p10.2             ################################# [ 34%]
+#5 126.4 15: losetup-2.39.2-alt0.p10.2           ################################# [ 37%]
+#5 126.5 16: lsblk-2.39.2-alt0.p10.2             ################################# [ 39%]
+#5 126.5 17: libexpat-2.5.0-alt5                 ################################# [ 41%]
+#5 126.6 18: dbus-tools-1.14.10-alt1             ################################# [ 44%]
+#5 126.8 19: dbus-1.14.10-alt1                   ################################# [ 46%]
+#5 127.1 20: pam_systemd-1:249.17-alt2           ################################# [ 49%]
+#5 127.1 21: libp11-kit-1:0.26.5-alt1            ################################# [ 51%]
+#5 127.2 22: rpm-macros-alternatives-0.5.2-alt1  ################################# [ 54%]
+#5 127.2 23: alternatives-0.5.2-alt1             ################################# [ 56%]
+#5 127.3 24: ca-certificates-2025.02.10-alt1     ################################# [ 59%]
+#5 127.4 25: ca-trust-0.1.6-alt1                 ################################# [ 61%]
+#5 127.4 26: p11-kit-trust-1:0.26.5-alt1         ################################# [ 63%]
+#5 127.5 27: libcrypto1.1-1.1.1w-alt0.p10.4      ################################# [ 66%]
+#5 127.7 28: libkmod-30-alt1                     ################################# [ 68%]
+#5 127.7 29: kmod-30-alt1                        ################################# [ 71%]
+#5 127.8 30: dmsetup-1.02.185-alt1               ################################# [ 73%]
+#5 128.1 31: udev-1:249.17-alt2                  ################################# [ 76%]
+#5 129.1 32: libcryptsetup-2.6.1-alt1            ################################# [ 78%]
+#5 129.2 33: login-0.60-alt36                    ################################# [ 80%]
+#5 129.2 34: agetty-2.39.2-alt0.p10.2            ################################# [ 83%]
+#5 129.3 35: acl-2.3.1-alt1                      ################################# [ 85%]
+#5 129.4 36: systemd-boot-efi-1:249.17-alt2      ################################# [ 88%]
+#5 129.6 37: libnss-systemd-1:249.17-alt2        ################################# [ 90%]
+#5 130.2 38: systemd-1:249.17-alt2               ################################# [ 93%]
+#5 130.9 39: libssl1.1-1.1.1w-alt0.p10.4         ################################# [ 95%]
+#5 131.0 40: libicu69-1:6.9.1-alt2               ################################# [ 98%]
+#5 131.9 Cleaning up / removing...
+#5 131.9 41: libp11-kit-0.24.1-alt1              ################################# [100%]
+#5 133.0 Done.
+#5 DONE 133.2s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 23.7s done
+#6 exporting manifest sha256:582360d5b32c09001d3df92f4e2f83b308960b169753da59aeec69e716ced55e 0.0s done
+#6 exporting config sha256:3fd06926dcc1621e6bd2f58d7ec4da90103954dd06810ccf3cb6acd5c54e6702 0.0s done
+#6 exporting attestation manifest sha256:d0d7fbde3445167109f661af8ebf321e1936e6f49bd9d6468c1aa548e952ca84
+#6 exporting attestation manifest sha256:d0d7fbde3445167109f661af8ebf321e1936e6f49bd9d6468c1aa548e952ca84 0.1s done
+#6 exporting manifest list sha256:8ed9b93ac61880f93542a13e7c1f2221db725638300b1176adea4a524c8dafb6 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:p10 done
+#6 unpacking to docker.io/library/bsa-filestorage-base:p10
+#6 unpacking to docker.io/library/bsa-filestorage-base:p10 4.9s done
+#6 DONE 28.8s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/e7t5ze0c51650l9e6obs87s3v
