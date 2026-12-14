@@ -112,6 +112,9 @@ public partial class ResourceTests
     }
 
     [Theory]
+    [InlineData(511)]
+    [InlineData(512)]
+    [InlineData(513)]
     [InlineData(1024)]
     [InlineData(1025)]
     [InlineData(8192)]
@@ -126,12 +129,12 @@ public partial class ResourceTests
         var needsSlot = type.GetProperty("NeedsLargeBuffer", Private);
         var text = new string('x', length - 6);
         var frame = Encoding.UTF8.GetBytes(text).AddHeader();
-        Assert.Equal(1024, receive().Length);
+        Assert.Equal(512, receive().Length);
         var commands = new List<string>();
         int offset = 0;
         while (offset < length)
         {
-            Assert.Equal(offset >= 1024 && length > 8192, (bool)needsSlot.GetValue(reader));
+            Assert.Equal(offset >= 512 && length > 8192, (bool)needsSlot.GetValue(reader));
             var buffer = receive();
             int take = Math.Min(Math.Min(buffer.Length, 1987), length - offset);
             Assert.True(take > 0);
@@ -141,7 +144,7 @@ public partial class ResourceTests
         }
         Assert.Equal(text, Assert.Single(commands));
         Assert.False((bool)needsSlot.GetValue(reader));
-        Assert.Equal(1024, receive().Length);
+        Assert.Equal(512, receive().Length);
     }
 
     [Fact]

@@ -137,6 +137,7 @@ namespace FileStorage.Api.Host.Controllers
 		[HttpPost]
 		[Route("upload-block")]
 		[Route("save-binary")]
+		[Route("save-binary-large")]
 		[Consumes("application/octet-stream")]
 		[RequestSizeLimit(16 * 1024 * 1024)]
 		public Task<IActionResult> UploadBlock()
@@ -149,8 +150,13 @@ namespace FileStorage.Api.Host.Controllers
 			if (string.IsNullOrEmpty(name)) name = "Default";
 			string id = Request.Query["id"];
 			string folder = Request.Query["folderId"].ToString();
-			if (Request.Path.Value.TrimEnd('/').EndsWith("/save-binary", StringComparison.OrdinalIgnoreCase))
-				return sessions.ReceiveArray(Request, name, folder, id, SaveBytes);
+			string route = Request.Path.Value.TrimEnd('/');
+			bool large = route.EndsWith("/save-binary-large", StringComparison.OrdinalIgnoreCase);
+			if (large || route.EndsWith("/save-binary", StringComparison.OrdinalIgnoreCase))
+				return sessions.ReceiveArray(Request, factory.Settings, large, name, folder, id, SaveBytes,
+					(source, session, reserve, header, token) =>
+						((Core.FolderStorage)factory.Create(name)).PublishArrayAsync(source,
+							new FolderStorageInfo { FolderId = folder, FileId = id, StorageName = name }, session, reserve, header, token));
 			return sessions.Receive(Request, factory.Settings, name, folder, id, (source, reserve, header, token) =>
 				((Core.FolderStorage)factory.Create(name)).PublishHttpAsync(source, new FolderStorageInfo
 				{

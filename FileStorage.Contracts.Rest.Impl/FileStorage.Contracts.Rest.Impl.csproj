@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>net6.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
-    <Version>9.0.45</Version>
+    <Version>9.0.47</Version>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>Stanislav Batyrgareev</Authors>
     <Description>Faster TCP uploads with 256 KiB chunks and direct UTF-8 Base64 encoding.</Description>

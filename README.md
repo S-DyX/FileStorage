@@ -169,7 +169,8 @@ compression and cache population. Upload buffers are reused even for partial blo
 decoded bytes are written. When comparing staged files of at least 1 MiB, the server checks
 the tail and midpoint for differences before scanning all bytes. A match always requires a
 full comparison before skipping a replacement. Both files are read concurrently into separate
-parts of the same buffer. An idle server connection keeps a 1 KiB receive buffer. Frames above
+parts of the same buffer. Each idle connection keeps a 512-byte managed frame buffer.
+The server uses the operating system's default TCP receive buffer. Frames above
 8 KiB require a large-frame slot before expansion. File opens, metadata and renames remain
 synchronous. Custom services keep their existing contracts.
 
@@ -281,8 +282,14 @@ With client 9.0.45 and server 6.0.23 or later, nonempty byte arrays up to 16 MiB
 use one binary POST to `save-binary` with SHA-256 verification. The server closes
 the specified append session just like `savebytes`. The client falls back to JSON
 on 404 or 405. It never automatically repeats a write after a timeout or server
-error. Empty arrays and arrays above 16 MiB keep using JSON. Use a stream for
-large or resumable uploads.
+error. Empty arrays keep using JSON.
+
+Client 9.0.46 and server 6.0.24 also support a single binary POST to
+`save-binary-large` above 16 MiB. The same fallback rules apply. Starting at
+1 MiB the server streams the request to a temporary file with a 512 KiB buffer,
+verifies SHA-256 and publishes the file. Temporary disk quotas apply. The caller
+still holds the entire array. Check reverse proxy size and timeout limits.
+Use a stream for resumable uploads.
 
 ```csharp
 var session = Guid.NewGuid().ToString("N");

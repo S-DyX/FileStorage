@@ -242,7 +242,9 @@ namespace FileStorage.Contracts.Impl.Connections
 						frameStart = Environment.TickCount64;
 					}
 					ArmDeadline(frameStart);
-					int received = await _stream.ReadAsync(reader.ReceiveBuffer(), _stop.Token).ConfigureAwait(false);
+					// Stop closes the socket. Only reads with an armed timer also need cancellation.
+					var readToken = _deadline == long.MaxValue ? CancellationToken.None : _stop.Token;
+					int received = await _stream.ReadAsync(reader.ReceiveBuffer(), readToken).ConfigureAwait(false);
 					if (received == 0 || !IsRun() || _stop.IsCancellationRequested)
 						break;
 

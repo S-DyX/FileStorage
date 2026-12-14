@@ -16,6 +16,11 @@ namespace FileStorage.Core
 			AsyncDisk.OpenTcpReadAsync(GetFullFileName(id), _fileStorageVirtual, token);
 
 		// The HTTP session owns the staged file until MoveFile consumes it.
+		internal Task PublishArrayAsync(string temp, string id, string session, Action<long> reserveArchive,
+			UploadHeader header, CancellationToken token) =>
+			TcpUploads.PublishArrayAsync(GetTempFileName(GetFullFileName(id, true), session), temp, header,
+				(source, hint) => PublishHttpAsync(source, id, reserveArchive, hint, token), token);
+
 		internal async Task PublishHttpAsync(string temp, string id, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
 		{
 			var path = GetFullFileName(id, true);
@@ -122,6 +127,11 @@ namespace FileStorage.Core
 			AsyncDisk.OpenTcpReadAsync(GetFullFileName(info), _fileStorageVirtual, token);
 
 		// The HTTP session owns the staged file until MoveFile consumes it.
+		internal Task PublishArrayAsync(string temp, FolderStorageInfo info, string session, Action<long> reserveArchive,
+			UploadHeader header, CancellationToken token) =>
+			TcpUploads.PublishArrayAsync(GetTempFileName(GetFullFileName(info, true), session), temp, header,
+				(source, hint) => PublishHttpAsync(source, info, reserveArchive, hint, token), token);
+
 		internal async Task PublishHttpAsync(string temp, FolderStorageInfo info, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
 		{
 			var path = GetFullFileName(info, true);

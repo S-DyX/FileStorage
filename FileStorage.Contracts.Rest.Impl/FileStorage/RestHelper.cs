@@ -91,11 +91,14 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			{
 				using var deadline = new CancellationTokenSource(client.Timeout);
 				var token = deadline.Token;
-				if (data.Bytes is { Length: > 0 and <= 16 * 1024 * 1024 } && data.Close)
+				if (data.Bytes is { Length: > 0 } && data.Close)
 				{
-					var url = WithName($"{api}save-binary?id={Encode(data.Id)}", storage);
+					bool large = data.Bytes.Length > 16 * 1024 * 1024;
+					var route = large ? "save-binary-large" : "save-binary";
+					var url = WithName($"{api}{route}?id={Encode(data.Id)}", storage);
 					if (data.FolderId != null) url += "&folderId=" + Encode(data.FolderId);
 					using var message = new HttpRequestMessage(HttpMethod.Post, url);
+					if (large) message.Headers.ExpectContinue = true;
 					message.Content = new ByteArrayContent(data.Bytes);
 					message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 					message.Headers.Add("X-File-SHA256", Convert.ToHexString(SHA256.HashData(data.Bytes)));

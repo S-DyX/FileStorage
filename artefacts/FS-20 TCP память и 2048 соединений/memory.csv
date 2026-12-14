@@ -1,0 +1,3 @@
+"version","server_bytes_per_idle","client_bytes_per_idle","receive_buffer","used_server_live","roundtrip_ms"
+"before","3744,4","3024,3","393216","18489472","4029"
+"after","3103,2","2259,9","65536","21959280","5951"

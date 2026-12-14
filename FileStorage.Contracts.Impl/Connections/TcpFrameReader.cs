@@ -30,7 +30,7 @@ namespace FileStorage.Contracts.Impl.Connections
 		/// </summary>
 		private const int MaxPlausibleFrameSize = 512 * 1024 * 1024;
 
-		private const int IdleSize = 1024;
+		private const int IdleSize = 512;
 		private byte[] _buffer = new byte[IdleSize];
 		private int _count;
 		private byte[] _smallBuffer;
@@ -58,7 +58,7 @@ namespace FileStorage.Contracts.Impl.Connections
 		}
 
 		// Встроенный обработчик принимает данные сразу в свободный хвост кадра.
-		// Если заголовок уже задаёт большой кадр, ждём слот с буфером 1 КиБ.
+		// Если заголовок уже задаёт большой кадр, ждём слот с буфером 512 байт.
 		// Промежуточный буфер 8 КиБ на каждого ожидающего не нужен.
 		internal bool NeedsLargeBuffer => _count >= IdleSize &&
 			BitConverter.ToInt32(_buffer, 1) > InitialBufferSize - HeaderSize - 1;

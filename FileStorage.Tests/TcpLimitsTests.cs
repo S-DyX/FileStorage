@@ -253,6 +253,26 @@ public partial class ResourceTests
         Assert.Equal(1, gate.CurrentCount);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(511)]
+    [InlineData(512)]
+    public async Task StopInterruptsIdleAndPartialReads(int length)
+    {
+        await using var server = new TransferServer();
+        using var client = server.Connect(out var owner);
+        if (length > 0)
+        {
+            var partial = new byte[length];
+            partial[0] = (byte)'@';
+            BitConverter.TryWriteBytes(partial.AsSpan(1), 3000);
+            var socket = (System.Net.Sockets.TcpClient)typeof(Client).GetField("_clientSocket", Private).GetValue(client);
+            await socket.GetStream().WriteAsync(partial);
+        }
+        await server.Stop();
+        Assert.False(owner.IsRun());
+    }
+
     [Fact]
     public async Task IncompleteFrameAndWaitingClientReleaseSlotOnStop()
     {

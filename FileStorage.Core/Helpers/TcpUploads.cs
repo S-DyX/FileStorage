@@ -73,6 +73,46 @@ namespace FileStorage.Core.Helpers
 			Func<UploadHeader, ValueTask> commit, CancellationToken token) =>
 			AppendCore(target, temporary, request, files, null, commit, token);
 
+		// Share the append lock with savebytes. A verified final block can be moved
+		// directly unless a previous request left a prefix for this session.
+		internal static async Task PublishArrayAsync(string temporary, string verified, UploadHeader header,
+			Func<string, UploadHeader, Task> publish, CancellationToken token)
+		{
+			var path = Path.GetFullPath(temporary);
+			var gate = Sync(path);
+			await gate.WaitAsync(token).ConfigureAwait(false);
+			try
+			{
+				if (Owners.ContainsKey(path)) throw new IOException("Upload is active on another connection");
+				if (!File.Exists(path))
+				{
+					await publish(verified, header).ConfigureAwait(false);
+					return;
+				}
+
+				long original = new FileInfo(path).Length;
+				try
+				{
+					await using (var input = new FileStream(verified, FileMode.Open, FileAccess.Read, FileShare.Read, 1, true))
+					await using (var output = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.None, 1, true))
+						await input.CopyToAsync(output, 65536, token).ConfigureAwait(false);
+					File.Delete(verified);
+					await publish(path, default).ConfigureAwait(false);
+				}
+				catch
+				{
+					if (File.Exists(path))
+					{
+						using var rollback = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+						rollback.SetLength(original);
+					}
+					throw;
+				}
+				finally { FileArchive.TryDelete(path + FileArchive.Extension + ".tmp"); }
+			}
+			finally { gate.Release(); }
+		}
+
 		private static async ValueTask AppendCore(string target, string temporary, SaveFileRequest request, IFileStorageVirtual files,
 			Action commit, Func<UploadHeader, ValueTask> commitAsync, CancellationToken token)
 		{

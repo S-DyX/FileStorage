@@ -78,20 +78,32 @@ namespace FileStorage.Api.Host.Services
         private SemaphoreSlim PublicationGate(string id) =>
             _publish[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(id) % _publish.Length];
 
-        internal async Task<IActionResult> ReceiveArray(HttpRequest request, string storage, string folder, string id,
-            Func<Core.Entities.SaveBytesRequest, IActionResult> save)
+        internal async Task<IActionResult> ReceiveArray(HttpRequest request, IFileStorageSettings settings, bool large, string storage, string folder, string id,
+            Func<Core.Entities.SaveBytesRequest, IActionResult> save,
+            Func<string, string, Action<long>, UploadHeader, CancellationToken, Task> publish)
         {
             string hash = request.Headers["X-File-SHA256"];
             string session = Uri.UnescapeDataString(request.Headers["X-File-Session"].ToString());
             if (!Valid(storage) || storage.Equals(DirectoryName, StringComparison.OrdinalIgnoreCase) ||
                 !Valid(id) || (folder != null && !Valid(folder)) || (session.Length > 0 && !Valid(session)) ||
-                hash?.Length != 64 || request.ContentLength is not long length || length <= 0 || length > 16 * MiB)
+                hash?.Length != 64 || request.ContentLength is not long length || length <= 0 ||
+                length > Array.MaxLength || large != (length > 16 * MiB))
                 return new BadRequestResult();
+
+            if (large)
+            {
+                // Raise the MVC action's 16 MiB block limit only for a bounded array request.
+                var limit = request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = length;
+            }
 
             var token = request.HttpContext.RequestAborted;
             await _arrays.WaitAsync(token);
             try
             {
+                if (length >= MiB)
+                    return await StageArray(request, settings, id, session, hash, length, publish, token);
+
                 var bytes = GC.AllocateUninitializedArray<byte>((int)length);
                 if (!await ReadSmall(request.Body, bytes, bytes.Length, hash, token))
                     return new UnprocessableEntityResult();

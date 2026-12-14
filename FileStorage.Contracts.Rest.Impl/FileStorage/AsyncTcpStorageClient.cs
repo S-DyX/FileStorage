@@ -1,7 +1,7 @@
 using Newtonsoft.Json;
 using Service.Registry.Common.Entities;
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Sockets;
 using System.Text;
@@ -18,7 +18,8 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		private readonly int _port;
 		private readonly int _limit;
 		private readonly SemaphoreSlim _slots;
-		private readonly ConcurrentQueue<TcpClient> _idle = new();
+		// Most pools hold a single socket. Grow the backing array only on demand.
+		private readonly Queue<TcpClient> _idle = new(1);
 		private readonly CancellationTokenSource _stop = new();
 		private readonly CancellationToken _lifetime;
 		private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,19 +81,24 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 		}
 
+		private bool TryLease(out TcpClient peer)
+		{
+			lock (_idle) return _idle.TryDequeue(out peer);
+		}
+
 		// One lease covers the entire operation, including every chunk of a write.
 		private async Task<T> RunAsync<T>(Func<TcpClient, CancellationToken, Task<T>> operation, CancellationToken token)
 		{
 			if (Volatile.Read(ref _disposed) != 0) throw new ObjectDisposedException(nameof(AsyncTcpStorageClient));
-			using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime);
-			var ct = linked.Token;
+			using var linked = token.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime) : null;
+			var ct = linked?.Token ?? _lifetime;
 			await _slots.WaitAsync(ct).ConfigureAwait(false);
 			TcpClient peer = null;
 			try
 			{
 				ct.ThrowIfCancellationRequested();
 				// Unsolicited bytes or EOF on an idle socket make it unsafe to reuse.
-				while (_idle.TryDequeue(out peer))
+				while (TryLease(out peer))
 				{
 					if (!peer.Client.Poll(0, SelectMode.SelectRead)) break;
 					peer.Dispose();
@@ -100,7 +106,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				}
 				peer ??= await OpenAsync(ct).ConfigureAwait(false);
 				T result = await operation(peer, ct).ConfigureAwait(false);
-				_idle.Enqueue(peer);
+				lock (_idle) _idle.Enqueue(peer);
 				peer = null;
 				return result;
 			}

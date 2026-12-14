@@ -112,7 +112,7 @@ namespace FileStorage.Contracts.Impl.Connections
 				using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping);
 				deadline.CancelAfter(TimeSpan.FromSeconds(10));
 				client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
-				client.ReceiveBufferSize = 384 * 1024;
+				// Leave SO_RCVBUF at the OS default so idle peers do not need a large fixed receive window.
 				client.NoDelay = true;
 				var stream = client.GetStream();
 
