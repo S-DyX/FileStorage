@@ -33,8 +33,7 @@ namespace FileStorage.Core.Helpers
 			}
 		}
 
-		private static FileStream Create(string path) => new(path, FileMode.CreateNew, FileAccess.Write,
-			FileShare.None, 4096, Options);
+		private static FileStream Create(string path) => FilePublication.OpenOutput(path, append: false, asyncIO: true);
 
 		internal static ValueTask<Stream> OpenTcpReadAsync(string path, IFileStorageVirtual files, CancellationToken token)
 		{
@@ -247,8 +246,7 @@ namespace FileStorage.Core.Helpers
 				finally { FileArchive.TryDelete(temp); }
 			}
 
-			await using var stream = new FileStream(path, FileMode.Append, FileAccess.Write,
-				FileShare.ReadWrite | FileShare.Delete, 1, Options);
+			await using var stream = FilePublication.OpenOutput(path, append: true, asyncIO: true);
 			await stream.WriteAsync(data, token).ConfigureAwait(false);
 			if (!files.Exists(path)) files.Add(path);
 			return stream.Length;

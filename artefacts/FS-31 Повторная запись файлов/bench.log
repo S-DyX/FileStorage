@@ -13,4 +13,47 @@ C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NE
     Предупреждений: 3
     Ошибок: 0
 
-Прошло времени 00:00:01.89
+Прошло времени 00:00:02.00
+  Определение проектов для восстановления...
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+  Все проекты обновлены для восстановления.
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+  Repeat -> D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\bin\Release\net6.0\Repeat.dll
+
+Сборка успешно завершена.
+
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+    Предупреждений: 3
+    Ошибок: 0
+
+Прошло времени 00:00:02.07
+
+size    method      change old_ms new_ms speedup new_write_bytes
+----    ------      ------ ------ ------ ------- ---------------
+4096    array       same     1,05   0,33    3,21               0
+4096    array       last     1,30   1,18    1,10            4096
+4096    array       middle   1,25   1,15    1,08            4096
+4096    stream      same     1,01   0,29    3,50               0
+4096    stream      last     1,24   1,08    1,15            4096
+4096    stream      middle   1,33   1,07    1,24            4096
+4096    arrayAsync  same     0,35   0,35    0,99               0
+4096    arrayAsync  last     1,20   1,13    1,06            4096
+4096    arrayAsync  middle   1,19   1,10    1,08            4096
+4096    streamAsync same     1,28   0,33    3,87               0
+4096    streamAsync last     1,47   1,31    1,12            4096
+4096    streamAsync middle   1,46   1,30    1,13            4096
+4194304 array       same     3,31   0,90    3,69               0
+4194304 array       last     3,73   2,26    1,65         4194304
+4194304 array       middle   3,23   2,28    1,41         4194304
+4194304 stream      same     3,25   1,05    3,09               0
+4194304 stream      last     3,68   2,28    1,62         4194304
+4194304 stream      middle   3,12   2,53    1,23         4194304
+4194304 arrayAsync  same     1,29   1,19    1,08               0
+4194304 arrayAsync  last     3,69   2,66    1,39         4194304
+4194304 arrayAsync  middle   3,24   2,57    1,26         4194304
+4194304 streamAsync same     4,18   1,36    3,07               0
+4194304 streamAsync last     2,84   2,64    1,07         4194304
+4194304 streamAsync middle   2,92   2,60    1,12         4194304

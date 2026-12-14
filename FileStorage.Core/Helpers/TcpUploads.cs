@@ -6,7 +6,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -47,7 +46,6 @@ namespace FileStorage.Core.Helpers
 		}
 		private static readonly StringComparer Paths = OperatingSystem.IsWindows()
 			? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-		private static readonly SemaphoreSlim[] Locks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 		private static readonly ConcurrentDictionary<string, TcpUploads> Owners = new(Paths);
 		private readonly Dictionary<string, Part> _pending = new(Paths);
 		private record struct Part(long Length, DateTime WriteTime, long Updated, bool Created, UploadHeader Header)
@@ -58,8 +56,6 @@ namespace FileStorage.Core.Helpers
 				return info.Exists && info.Length == Length && info.LastWriteTimeUtc == WriteTime;
 			}
 		}
-
-		private static SemaphoreSlim Sync(string path) => Locks[Paths.GetHashCode(path) & 255];
 
 		internal long? OldestUpdate
 		{
@@ -88,9 +84,7 @@ namespace FileStorage.Core.Helpers
 			Func<string, UploadHeader, Task> publish, CancellationToken token)
 		{
 			var path = Path.GetFullPath(temporary);
-			var gate = Sync(path);
-			await gate.WaitAsync(token).ConfigureAwait(false);
-			try
+			using (await PathLocks.Uploads.EnterAsync(path, token).ConfigureAwait(false))
 			{
 				if (Owners.ContainsKey(path)) throw new IOException("Upload is active on another connection");
 				if (!File.Exists(path))
@@ -116,7 +110,6 @@ namespace FileStorage.Core.Helpers
 				}
 				finally { FileArchive.TryDelete(path + FileArchive.Extension + ".tmp"); }
 			}
-			finally { gate.Release(); }
 		}
 
 		private static void RestorePrefix(string path, long original)
@@ -131,12 +124,13 @@ namespace FileStorage.Core.Helpers
 		{
 			var path = Path.GetFullPath(temporary);
 			var session = request.Uploads;
-			var gate = Sync(path);
 			bool asyncIO = commitAsync != null;
-			if (asyncIO) await gate.WaitAsync(token).ConfigureAwait(false);
-			else gate.Wait();
-			try
+			using (asyncIO ? await PathLocks.Uploads.EnterAsync(path, token).ConfigureAwait(false)
+				: PathLocks.Uploads.Enter(path))
 			{
+				// Synchronous commits acquire the same lock in MoveFile.
+				using var guard = asyncIO && request.Close
+					? await PathLocks.Logical.EnterAsync(target, token).ConfigureAwait(false) : null;
 				bool pending = Owners.TryGetValue(path, out var owner);
 				if (pending && owner != session)
 					throw new IOException("Upload is active on another connection");
@@ -243,7 +237,7 @@ namespace FileStorage.Core.Helpers
 					}
 					else
 					{
-						using var output = create ? File.Open(path, FileMode.CreateNew, FileAccess.Write) : StreamHelper.OpenAppend(path);
+						using var output = create ? CreatePart(path, FileShare.None, false) : StreamHelper.OpenAppend(path);
 						opened = true;
 						output.Write(bytes.Span);
 						length = output.Position;
@@ -278,7 +272,6 @@ namespace FileStorage.Core.Helpers
 					throw;
 				}
 			}
-			finally { gate.Release(); }
 		}
 
 		private static FileStream CreatePart(string path, FileShare share, bool asyncIO)
@@ -321,9 +314,7 @@ namespace FileStorage.Core.Helpers
 		{
 			foreach (var pair in _pending)
 			{
-				var gate = Sync(pair.Key);
-				await gate.WaitAsync().ConfigureAwait(false);
-				try
+				using (await PathLocks.Uploads.EnterAsync(pair.Key, default).ConfigureAwait(false))
 				{
 					try
 					{
@@ -340,7 +331,6 @@ namespace FileStorage.Core.Helpers
 					}
 					finally { Owners.TryRemove(pair.Key, out _); }
 				}
-				finally { gate.Release(); }
 			}
 			_pending.Clear();
 			CloseWriter();
@@ -349,9 +339,7 @@ namespace FileStorage.Core.Helpers
 		internal static void DeleteTemp(string temporary, IFileStorageVirtual files)
 		{
 			var path = Path.GetFullPath(temporary);
-			var gate = Sync(path);
-			gate.Wait();
-			try
+			using (PathLocks.Uploads.Enter(path))
 			{
 				// Сохраняем запись о части до следующего блока, чтобы он
 				// не мог завершить отменённую загрузку без её начала.
@@ -359,15 +347,12 @@ namespace FileStorage.Core.Helpers
 					owner.CloseWriter();
 				files.Delete(temporary);
 			}
-			finally { gate.Release(); }
 		}
 
 		internal static void DeleteExpired(string temporary, DateTime cutoff, IFileStorageVirtual files)
 		{
 			var path = Path.GetFullPath(temporary);
-			var gate = Sync(path);
-			gate.Wait();
-			try
+			using (PathLocks.Uploads.Enter(path))
 			{
 				if (Owners.ContainsKey(path))
 					return;
@@ -375,7 +360,6 @@ namespace FileStorage.Core.Helpers
 				if (info.Exists && info.LastWriteTimeUtc < cutoff && info.CreationTimeUtc < cutoff)
 					files.Delete(temporary);
 			}
-			finally { gate.Release(); }
 		}
 	}
 }

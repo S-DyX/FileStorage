@@ -139,11 +139,8 @@ public partial class ResourceTests
         using var peer = server.Connect(out var owner, "TcpHeavyOperations");
         var id = new string('a', 40);
         var path = server.Files.GetFullName(id, "docs") + "_held.tmp";
-        var type = typeof(FileStorageFactory).Assembly.GetType("FileStorage.Core.Helpers.TcpUploads");
-        var gate = (SemaphoreSlim)type.GetMethod("Sync", BindingFlags.NonPublic | BindingFlags.Static)
-            .Invoke(null, new object[] { Path.GetFullPath(path) });
         var operations = Gate(owner, "Operations");
-        await gate.WaitAsync();
+        var gate = HoldUpload(path);
         try
         {
             peer.Send(JsonConvert.SerializeObject(new TcpCommonMessage
@@ -156,6 +153,14 @@ public partial class ResourceTests
             Assert.Equal(1, operations.CurrentCount);
             Assert.False(File.Exists(path));
         }
-        finally { gate.Release(); }
+        finally { gate.Dispose(); }
+    }
+
+    private static IDisposable HoldUpload(string path)
+    {
+        var type = typeof(FileStorageFactory).Assembly.GetType("FileStorage.Core.Helpers.PathLocks");
+        var uploads = type.GetField("Uploads", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+        return (IDisposable)type.GetMethod("Enter", BindingFlags.NonPublic | BindingFlags.Instance)
+            .Invoke(uploads, new object[] { path });
     }
 }

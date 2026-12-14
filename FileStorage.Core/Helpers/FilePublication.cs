@@ -10,9 +10,26 @@ namespace FileStorage.Core.Helpers
     // One publication order for plain and folder storage. Only the rename may be retried.
     internal static class FilePublication
     {
+        // An unrelated deletion may prune the directory after GetFullFileName.
+        // Retry only opening, never a partial write.
+        internal static FileStream OpenOutput(string path, bool append, bool asyncIO)
+        {
+            FileStream Open() => new(path, append ? FileMode.Append : FileMode.CreateNew, FileAccess.Write,
+                append ? FileShare.ReadWrite | FileShare.Delete : FileShare.None, append && asyncIO ? 1 : 4096,
+                asyncIO ? FileOptions.Asynchronous | FileOptions.SequentialScan : FileOptions.None);
+            try { return Open(); }
+            catch (DirectoryNotFoundException)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                return Open();
+            }
+        }
+
         internal static long SaveStream(IFileStorageVirtual files, IFileStorageLog log, FileCompressionSettings compression,
             ILocalLogger logger, Stream input, string path, string folder)
         {
+            // Do not hold a path lock while invoking a caller-provided stream.
+            using var guard = input.GetType() == typeof(MemoryStream) ? PathLocks.Logical.Enter(path) : null;
             // With asyncIO disabled both comparison and publication complete synchronously.
             var comparison = RepeatWrite.CheckAsync(files, path, input, false, default).GetAwaiter().GetResult();
             if (comparison.Same) return comparison.Length;
@@ -22,12 +39,13 @@ namespace FileStorage.Core.Helpers
             {
                 using var writer = files is FileStorageVirtual ? WindowsRename.TryOpenWriter(temp, asyncIO: false) : null;
                 long length;
-                using (var fallback = writer == null ? File.Open(temp, FileMode.CreateNew, FileAccess.Write) : null)
+                using (var fallback = writer == null ? OpenOutput(temp, append: false, asyncIO: false) : null)
                 {
                     var output = writer ?? fallback;
                     StreamHelper.CopyStream(input, output);
                     length = output.Length;
                 }
+                using var commit = guard == null ? PathLocks.Logical.Enter(path) : null;
                 PublishAsync(files, log, compression, logger, path, temp, Path.GetFileName(path), folder,
                     false, null, default, writer, comparison.Compared).GetAwaiter().GetResult();
                 return length;
@@ -48,6 +66,7 @@ namespace FileStorage.Core.Helpers
         {
             if (!WindowsRename.Eligible(files, compression, data.Length,
                 FileSignatureDetector.PrefixExtension(data, true))) return false;
+            using var guard = await PathLocks.Logical.EnterAsync(path, token).ConfigureAwait(false);
             if (await AsyncDisk.SameBytesAsync(new FileInfo(path), data, token).ConfigureAwait(false))
             {
                 files.Add(path);

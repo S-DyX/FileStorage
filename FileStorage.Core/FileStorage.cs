@@ -10,7 +10,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using File = System.IO.File;
 
@@ -73,9 +72,12 @@ namespace FileStorage.Core
 			FilePublication.SaveStream(_fileStorageVirtual, _log, _settings.Compression, _localLogger, input,
 				GetFullFileName(id, true), null);
 
-		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, bool contentAddressed = false, FileStream writer = null) =>
+		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, bool contentAddressed = false, FileStream writer = null)
+		{
+			using var guard = PathLocks.Logical.Enter(fileNameTo);
 			FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
 				fileNameTo, filenameFrom, fileInfo.Name, null, contentAddressed, null, default, writer).GetAwaiter().GetResult();
+		}
 
 		private void DeleteArchive(string fileName)
 		{
@@ -151,11 +153,11 @@ namespace FileStorage.Core
 		public void Append(byte[] array, string id)
 		{
 			var fullName = GetFullFileName(id, true);
+			using var guard = PathLocks.Logical.Enter(fullName);
 			ExtractArchive(fullName);
 
 			long length;
-			using (var stream = File.Open(fullName, FileMode.Append, FileAccess.Write,
-				FileShare.ReadWrite | FileShare.Delete | FileShare.Read | FileShare.Write))
+			using (var stream = FilePublication.OpenOutput(fullName, append: true, asyncIO: false))
 			{
 				stream.Write(array, 0, array.Length);
 				// Сброс в ОС без fsync — как и при обычном сохранении файла. Раньше Flush(true)
@@ -234,8 +236,9 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public bool Delete(string id)
 		{
-			var directory = GetDirectory(id);
 			var fileName = GetFullFileName(id);
+			var directory = Path.GetDirectoryName(fileName);
+			using var guard = PathLocks.Logical.Enter(fileName);
 			var archive = FileArchive.GetArchiveName(fileName);
 			var exists = _fileStorageVirtual.Exists(fileName);
 			var archived = _fileStorageVirtual.Exists(archive);
@@ -285,63 +288,21 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public bool Exists(string id)
 		{
+			if (_fileStorageVirtual is FileStorageVirtual local)
+			{
+				var path = BuildPath(id, _depth);
+				return path.Indexed(local) || local.ProbeStored(path.FullName());
+			}
 			var fileName = GetFullFileName(id);
 			return _fileStorageVirtual.Exists(fileName) || _fileStorageVirtual.Exists(FileArchive.GetArchiveName(fileName));
 		}
 
-		private string GetDirectory(string id)
-		{
-			var depth = _depth;
+		private StoragePath BuildPath(string id, int depth) =>
+			new(_rootDirectory, id, id, depth, _settings.ElementsCount);
 
-			return GetDirectory(id, depth);
-		}
+		private string GetDirectory(string id) => GetDirectory(id, _depth);
 
-		private string GetDirectory(string id, int depth)
-		{
-			if (id == null) throw new ArgumentNullException("id");
-			var length = _settings.ElementsCount > id.Length ? id.Length : _settings.ElementsCount;
-			var pathSb = new StringBuilder(_rootDirectory.Length + id.Length * 2);
-			//var pathSb = new StringBuilder();
-			pathSb.Append(_rootDirectory);
-
-			if (depth > 1)
-			{
-				var array = new char[depth];
-				for (int i = 0; i < depth; i++)
-				{
-					if (i < id.Length)
-					{
-						array[i] = id[i];
-						//pathSb.Append($"{Path.DirectorySeparatorChar}{id[i]}");
-						//path = Path.Combine(path, .ToString());
-					}
-					else
-					{
-						break;
-					}
-				}
-				var length1 = length - depth;
-				if (length1 > 0)
-				{
-					var directorySeparatorChar = Path.DirectorySeparatorChar.ToString();
-					pathSb.Append(string.Join(directorySeparatorChar, array));
-					pathSb.Append(directorySeparatorChar);
-					pathSb.Append(id.Substring(depth, length1));
-				}
-			}
-			else
-			{
-				// При глубине 1 первый символ id в имя каталога не входит — так файлы уже разложены на диске.
-				// Раньше для коротких id здесь было ArgumentOutOfRangeException.
-				var start = Math.Min(depth, id.Length);
-				pathSb.Append(id.Substring(start, Math.Min(length, id.Length - start)));
-			}
-
-
-			//var directoryName = Path.Combine(_rootDirectory, pathSb.ToString());
-			var directoryName = pathSb.ToString();
-			return directoryName;
-		}
+		private string GetDirectory(string id, int depth) => BuildPath(id, depth).DirectoryName();
 
 		/// <summary>
 		/// <see cref="IFileStorage{TValue}.ChangeDepthDirectory(int, int)"/>
@@ -479,6 +440,9 @@ namespace FileStorage.Core
 						TcpUploads.DeleteExpired(file, date, _fileStorageVirtual);
 						continue;
 					}
+					using var guard = PathLocks.Logical.Enter(FileArchive.GetStoredName(file));
+					fileInfo.Refresh();
+					if (!fileInfo.Exists || fileInfo.LastWriteTimeUtc >= date || fileInfo.CreationTimeUtc >= date) continue;
 					var length = fileInfo.Length;
 					_fileStorageVirtual.Delete(file);
 					// об удалении файлов хранилища пишем в журнал, чтобы его увидела синхронизация
@@ -610,16 +574,16 @@ namespace FileStorage.Core
 		/// <param name="toId"></param>
 		public void Move(string fromId, string toId)
 		{
-			if (!Exists(fromId))
-				return;
-
 			var fileNameFrom = GetFullFileName(fromId);
-			var fileNameTo = GetFullFileName(toId, true);
-			if (string.Equals(fileNameFrom, fileNameTo, PathComparison))
-				return;
+			var fileNameTo = GetFullFileName(toId);
+			if (string.Equals(fileNameFrom, fileNameTo, PathComparison)) return;
 
+			using var guard = PathLocks.Logical.EnterBoth(fileNameFrom, fileNameTo);
+			bool plain = _fileStorageVirtual.Exists(fileNameFrom);
+			if (!plain && !_fileStorageVirtual.Exists(FileArchive.GetArchiveName(fileNameFrom))) return;
+			_fileStorageVirtual.AddDirectory(Path.GetDirectoryName(fileNameTo), true);
 			long length;
-			if (_fileStorageVirtual.Exists(fileNameFrom))
+			if (plain)
 			{
 				// размер берём до переноса: после него исходного файла уже нет
 				length = new FileInfo(fileNameFrom).Length;
@@ -645,31 +609,8 @@ namespace FileStorage.Core
 		/// </summary>
 		/// <param name="id"></param>
 		/// <returns></returns>
-		public long GetSize(string id)
-		{
-			var fullName = GetFullFileName(id, false);
-			try
-			{
-
-				if (_fileStorageVirtual.Exists(fullName))
-				{
-					var fileInfo = new FileInfo(fullName);
-					return fileInfo.Length;
-				}
-
-				// у сжатого файла — размер исходного содержимого
-				var archive = FileArchive.GetArchiveName(fullName);
-				if (_fileStorageVirtual.Exists(archive))
-					return Math.Max(0, FileArchive.GetLength(archive));
-			}
-			catch (FileNotFoundException e)
-			{
-				_localLogger?.Error($"{fullName};{e.Message}", e);
-				_fileStorageVirtual.Release(fullName);
-				_fileStorageVirtual.Release(FileArchive.GetArchiveName(fullName));
-			}
-			return 0;
-		}
+		public long GetSize(string id) =>
+			FileStorageVirtual.Size(_fileStorageVirtual, GetFullFileName(id), _localLogger);
 
 		/// <summary>
 		/// 
@@ -679,10 +620,10 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public string GetFullFileName(string id, bool createDirectory)
 		{
-			var directory = GetDirectory(id);
-			_fileStorageVirtual.AddDirectory(directory, createDirectory);
-
-			return Path.Join(directory, id);
+			var path = BuildPath(id, _depth);
+			if (createDirectory || _fileStorageVirtual is not FileStorageVirtual)
+				_fileStorageVirtual.AddDirectory(path.DirectoryName(), createDirectory);
+			return path.FullName();
 		}
 
 		/// <summary>

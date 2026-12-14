@@ -97,7 +97,6 @@ namespace FileStorage.Core
 	public sealed partial class FileStorageVirtual : IFileStorageVirtual
 	{
 		private readonly CompactIndex<byte> _files;
-		private readonly object _syncDirectory = new object();
 		private readonly object _sync = new object();
 
 		/// <summary>
@@ -113,20 +112,70 @@ namespace FileStorage.Core
 		/// </summary>
 		/// <param name="fileName"></param>
 		/// <returns></returns>
-		public bool Exists(string fileName)
-		{
-			var key = GetKey(fileName);
-			lock (_sync)
-			{
-				if (IndexFor(key).Find(key) >= 0)
-					return true;
-			}
+		public bool Exists(string fileName) => Contains(fileName) || Probe(fileName);
 
-			var exists = File.Exists(key) || (key != fileName && File.Exists(fileName));
-			if (exists)
-				Add(key);
-			return exists;
+		internal bool ProbeStored(string path) => Probe(path) || Probe(FileArchive.GetArchiveName(path));
+
+		private bool Probe(string fileName)
+		{
+			// A concurrent delete must not finish between the disk check and Add.
+			using var guard = PathLocks.Physical.Enter(fileName);
+			if (!File.Exists(fileName)) return false;
+			Add(fileName);
+			return true;
 		}
+
+		internal bool Contains(ReadOnlySpan<char> path)
+		{
+			lock (_sync) return IndexFor(path).Find(path) >= 0;
+		}
+
+		// Read existence and length from one metadata snapshot on a cold lookup.
+		// Never retain lengths across replacement or external modification.
+		private long? PlainLength(string path)
+		{
+			if (Contains(path)) return new FileInfo(path).Length;
+			using var guard = PathLocks.Physical.Enter(path);
+			var info = new FileInfo(path);
+			if (!info.Exists) return null;
+			Add(path);
+			return info.Length;
+		}
+
+		internal static long Size(IFileStorageVirtual files, string path, ILocalLogger logger)
+		{
+			try
+			{
+				if (files is FileStorageVirtual local)
+				{
+					if (local.PlainLength(path) is long length) return length;
+				}
+				else if (files.Exists(path))
+					return new FileInfo(path).Length;
+
+				var archive = FileArchive.GetArchiveName(path);
+				if (files.Exists(archive)) return Math.Max(0, FileArchive.GetLength(archive));
+			}
+			catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+			{
+				logger?.Error($"{path};{e.Message}", e);
+				ReleaseMissing(files, path);
+				ReleaseMissing(files, FileArchive.GetArchiveName(path));
+			}
+			return 0;
+		}
+
+		private static void ReleaseMissing(IFileStorageVirtual files, string path)
+		{
+			if (files is not FileStorageVirtual)
+			{
+				files.Release(path);
+				return;
+			}
+			using var guard = PathLocks.Physical.Enter(path);
+			if (!File.Exists(path)) files.Release(path);
+		}
+
 		/// <summary>
 		/// <see cref="IFileStorageVirtual.Move(string, string)"/>
 		/// </summary>
@@ -136,6 +185,7 @@ namespace FileStorage.Core
 
 		internal void MoveStaged(string @from, string to, FileStream writer)
 		{
+			using var guard = PathLocks.Physical.EnterBoth(@from, to);
 			var move = PublicationMetrics.Start(PublicationMetrics.Move);
 			if (writer != null && TryMoveHandle(@from, to, writer.SafeFileHandle, writer, move)) return;
 			for (int attempt = 0; ; attempt++)
@@ -175,7 +225,7 @@ namespace FileStorage.Core
 		internal async ValueTask MoveAsync(string source, string target, SafeFileHandle handle, CancellationToken token, FileStream writer)
 		{
 			var move = PublicationMetrics.Start(PublicationMetrics.Move);
-			token.ThrowIfCancellationRequested();
+			using var guard = await PathLocks.Physical.EnterAsync(target, token).ConfigureAwait(false);
 			handle ??= writer?.SafeFileHandle;
 			if (handle != null && TryMoveHandle(source, target, handle, writer, move)) return;
 			for (int attempt = 0; ; attempt++)
@@ -234,21 +284,11 @@ namespace FileStorage.Core
 		/// <param name="fileName"></param>
 		public void Delete(string fileName)
 		{
-			lock (_sync)
-			{
-				var key = GetKey(fileName);
-				if (File.Exists(key))
-					File.Delete(key);
-				else if (key != fileName && File.Exists(fileName))
-					File.Delete(fileName);
-				Change(key, false);
-			}
-		}
-
-		private static string GetKey(string fileName)
-		{
-			//return fileName.ToLower();
-			return fileName;
+			using var guard = PathLocks.Physical.Enter(fileName);
+			// File.Delete already ignores a missing file. Never evict on a failed delete.
+			try { File.Delete(fileName); }
+			catch (DirectoryNotFoundException) { }
+			Release(fileName);
 		}
 
 		/// <summary>
@@ -320,21 +360,17 @@ namespace FileStorage.Core
 		/// <param name="directory"></param>
 		public void DeleteDirectory(string directory)
 		{
-			lock (_syncDirectory)
+			if (!Directory.Exists(directory)) return;
+			try
 			{
-				if (Directory.Exists(directory))
+				foreach (var file in Directory.EnumerateFiles(directory))
 				{
-					foreach (var file in Directory.GetFiles(directory))
-					{
-						Delete(file);
-					}
-					// Подкаталоги не трогаем: каталог удаляем, только если он опустел.
-					if (!Directory.EnumerateFileSystemEntries(directory).Any())
-					{
-						Directory.Delete(directory);
-					}
+					using var guard = PathLocks.Logical.Enter(FileArchive.GetStoredName(file));
+					Delete(file);
 				}
+				TryRemoveEmptyDirectory(directory);
 			}
+			catch (DirectoryNotFoundException) { }
 		}
 
 		/// <summary>

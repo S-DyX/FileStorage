@@ -58,7 +58,7 @@ namespace FileStorage.Core
 			return -1;
 		}
 
-		internal int Find(string key) => Find(key, StringComparer.Ordinal.GetHashCode(key));
+		internal int Find(ReadOnlySpan<char> key) => Find(key, string.GetHashCode(key, StringComparison.Ordinal));
 
 		internal ref Entry GetOrAdd(string key, out bool added)
 		{

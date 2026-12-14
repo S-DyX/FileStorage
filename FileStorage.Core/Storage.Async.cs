@@ -29,6 +29,7 @@ namespace FileStorage.Core
 
 		private async Task PublishPreparedHttpAsync(string temp, string path, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
 		{
+			using var guard = await PathLocks.Logical.EnterAsync(path, token).ConfigureAwait(false);
 			var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
 				token, header: header, reserveArchive: reserveArchive).ConfigureAwait(false);
 			token.ThrowIfCancellationRequested();
@@ -93,6 +94,8 @@ namespace FileStorage.Core
 			cancellationToken.ThrowIfCancellationRequested();
 			ArgumentNullException.ThrowIfNull(input);
 			var path = hash ? null : GetFullFileName(id, true);
+			using var guard = path != null && input.GetType() == typeof(MemoryStream)
+				? await PathLocks.Logical.EnterAsync(path, cancellationToken).ConfigureAwait(false) : null;
 			var comparison = await RepeatWrite.CheckAsync(_fileStorageVirtual, path, input, true, cancellationToken).ConfigureAwait(false);
 			if (comparison.Same) return new FileToken(id, id, comparison.Length);
 			var directory = hash ? Directory.CreateDirectory(_rootDirectory).FullName : Path.GetDirectoryName(path);
@@ -106,6 +109,7 @@ namespace FileStorage.Core
 					id = digest;
 					path = GetFullFileName(id, true);
 				}
+				using var commit = guard == null ? await PathLocks.Logical.EnterAsync(path, cancellationToken).ConfigureAwait(false) : null;
 				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, hash, new UploadHeader { Writer = writer, Compared = comparison.Compared }).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
 				await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
@@ -132,6 +136,7 @@ namespace FileStorage.Core
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			var path = GetFullFileName(id, true);
+			using var guard = await PathLocks.Logical.EnterAsync(path, cancellationToken).ConfigureAwait(false);
 			long length = await AsyncDisk.AppendAsync(path, _fileStorageVirtual, data, cancellationToken).ConfigureAwait(false);
 			_log.Write(EventType.FileSave, id, length, null);
 		}
@@ -156,6 +161,7 @@ namespace FileStorage.Core
 
 		private async Task PublishPreparedHttpAsync(string temp, string path, FolderStorageInfo info, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
 		{
+			using var guard = await PathLocks.Logical.EnterAsync(path, token).ConfigureAwait(false);
 			var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
 				token, header: header, reserveArchive: reserveArchive).ConfigureAwait(false);
 			token.ThrowIfCancellationRequested();
@@ -206,6 +212,8 @@ namespace FileStorage.Core
 			ArgumentNullException.ThrowIfNull(input);
 			info = new FolderStorageInfo { FileId = info.FileId, FolderId = info.FolderId };
 			var path = GetFullFileName(info, true);
+			using var guard = path != null && input.GetType() == typeof(MemoryStream)
+				? await PathLocks.Logical.EnterAsync(path, cancellationToken).ConfigureAwait(false) : null;
 			var comparison = await RepeatWrite.CheckAsync(_fileStorageVirtual, path, input, true, cancellationToken).ConfigureAwait(false);
 			if (comparison.Same) return new FileToken(info.FileId, info.FileId, comparison.Length);
 			var directory = Path.GetDirectoryName(path);
@@ -214,6 +222,7 @@ namespace FileStorage.Core
 			{
 				await using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(temp) : null;
 				await AsyncDisk.StageAsync(input, temp, false, cancellationToken, writer).ConfigureAwait(false);
+				using var commit = guard == null ? await PathLocks.Logical.EnterAsync(path, cancellationToken).ConfigureAwait(false) : null;
 				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, header: new UploadHeader { Writer = writer, Compared = comparison.Compared }).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
 				await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
@@ -242,6 +251,7 @@ namespace FileStorage.Core
 			var path = GetFullFileName(info, true);
 			var fileId = info.FileId;
 			var folderId = info.FolderId;
+			using var guard = await PathLocks.Logical.EnterAsync(path, cancellationToken).ConfigureAwait(false);
 			long length = await AsyncDisk.AppendAsync(path, _fileStorageVirtual, data, cancellationToken).ConfigureAwait(false);
 			_log.Write(EventType.FileSave, fileId, length, folderId);
 		}

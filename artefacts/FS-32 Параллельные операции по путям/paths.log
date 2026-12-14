@@ -1,0 +1,23 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск обнаружения тестов; подождите...
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.5.4.1+b9eacec401 (64-bit .NET 6.0.36)
+[xUnit.net 00:00:00.06]   Discovering: FileStorage.Tests
+[xUnit.net 00:00:00.12]   Discovered:  FileStorage.Tests
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.5.4.1+b9eacec401 (64-bit .NET 6.0.36)
+[xUnit.net 00:00:00.07]   Starting:    FileStorage.Tests
+  Пройден FileStorage.Tests.ResourceTests.StopCancelsPendingPathWaitBeforeCreatingFile [59 ms]
+  Пройден FileStorage.Tests.ResourceTests.PathUploadsWithCollidingHashesRemainIndependent [19 ms]
+  Пройден FileStorage.Tests.ResourceTests.PathOppositeMovesAreOrdered(folder: True) [157 ms]
+  Пройден FileStorage.Tests.ResourceTests.PathOppositeMovesAreOrdered(folder: False) [136 ms]
+  Пройден FileStorage.Tests.ResourceTests.PathAppendDoesNotLoseParallelBlocks [73 ms]
+  Пройден FileStorage.Tests.ResourceTests.PathQueueCancellationDoesNotAffectOtherPaths [36 ms]
+  Пройден FileStorage.Tests.ResourceTests.PathMixedWritesKeepOneVersionAndMatchingIndex(folder: False) [619 ms]
+[xUnit.net 00:00:01.93]   Finished:    FileStorage.Tests
+  Пройден FileStorage.Tests.ResourceTests.PathMixedWritesKeepOneVersionAndMatchingIndex(folder: True) [701 ms]
+
+Тестовый запуск выполнен.
+Всего тестов: 8
+     Пройдено: 8
+ Общее время: 2,2550 Секунды

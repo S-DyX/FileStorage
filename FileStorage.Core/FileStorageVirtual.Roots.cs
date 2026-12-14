@@ -26,16 +26,16 @@ namespace FileStorage.Core
 
 		private static readonly string LogPrefix = "Log" + Path.DirectorySeparatorChar;
 
-		private static bool DataFile(string root, string path)
+		private static bool DataFile(string root, ReadOnlySpan<char> path)
 		{
-			var relative = path.AsSpan(root.Length);
+			var relative = path[root.Length..];
 			return !relative.Equals("depth.config", PathComparison)
 				&& !relative.StartsWith(LogPrefix, PathComparison)
 				&& !relative.EndsWith(".tmp", PathComparison);
 		}
 
 		// Под _sync. Пути не дублируются в общем кеше и индексе корня.
-		private Root FindRoot(string path)
+		private Root FindRoot(ReadOnlySpan<char> path)
 		{
 			if (_lastRoot != null && path.StartsWith(_lastRoot.Path, PathComparison))
 				return _lastRoot;
@@ -45,7 +45,7 @@ namespace FileStorage.Core
 			return null;
 		}
 
-		private CompactIndex<byte> IndexFor(string path)
+		private CompactIndex<byte> IndexFor(ReadOnlySpan<char> path)
 		{
 			var root = FindRoot(path);
 			return root?.Files != null && DataFile(root.Path, path) ? root.Files : _files;
@@ -95,12 +95,10 @@ namespace FileStorage.Core
 					{
 						if (File.Exists(path)) continue;
 						// Между выборкой и проверкой путь мог быть опубликован повторно.
-						lock (index._sync)
-						{
-							if (File.Exists(path)) continue;
-							index.Change(path, false);
-							stale = true;
-						}
+						using var guard = PathLocks.Physical.Enter(path);
+						if (File.Exists(path)) continue;
+						index.Release(path);
+						stale = true;
 					}
 				} while (stale);
 			}

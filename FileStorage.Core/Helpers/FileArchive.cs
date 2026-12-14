@@ -95,7 +95,9 @@ namespace FileStorage.Core.Helpers
 		{
 			try
 			{
-				using (var zip = ZipFile.OpenRead(archive))
+				// Only the central directory of a single-entry archive is needed here.
+				using var file = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 512);
+				using (var zip = new ZipArchive(file, ZipArchiveMode.Read))
 				{
 					return zip.Entries.Count == 1 ? zip.Entries[0].Length : -1;
 				}

@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
+    <Variant Condition="'$(Variant)' == ''">new</Variant>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup><Reference Include="FileStorage.Core"><HintPath>../../FileStorage.Core/bin/Release/net6.0/FileStorage.Core.dll</HintPath></Reference></ItemGroup>
+  <ItemGroup><Reference Include="FileStorage.Core"><HintPath>bin/$(Variant)/FileStorage.Core.dll</HintPath></Reference></ItemGroup>
 </Project>

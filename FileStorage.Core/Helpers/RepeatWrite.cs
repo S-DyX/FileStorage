@@ -41,7 +41,9 @@ namespace FileStorage.Core.Helpers
 			if (same)
 			{
 				if (source == null) input.Position = start + length;
-				files.Add(path);
+				// A caller stream can overlap a delete. Never restore a stale cache entry.
+				if (files is FileStorageVirtual && input.GetType() != typeof(MemoryStream)) files.Exists(path);
+				else files.Add(path);
 			}
 			else if (input.Position != start)
 				input.Position = start;
