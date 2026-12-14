@@ -19,7 +19,7 @@ namespace FileStorage.Core.Helpers
 		private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read,
 			FileShare.ReadWrite | FileShare.Delete, 1, Options);
 
-		private static async ValueTask<FileStream> OpenComparisonAsync(string path, CancellationToken token)
+		internal static async ValueTask<FileStream> OpenComparisonAsync(string path, CancellationToken token)
 		{
 			for (int attempt = 0; ; attempt++)
 			{
@@ -81,25 +81,8 @@ namespace FileStorage.Core.Helpers
 			return total;
 		}
 
-		// Только для нового одноблочного сеанса. Старые .tmp всегда дописываются.
-		internal static async ValueTask<bool> SameBytesAsync(FileInfo target, ReadOnlyMemory<byte> bytes, CancellationToken token)
-		{
-			if (!target.Exists || target.Length != bytes.Length) return false;
-			await using var input = await OpenComparisonAsync(target.FullName, token).ConfigureAwait(false);
-			var buffer = ArrayPool<byte>.Shared.Rent(Math.Min(bytes.Length, 256 * 1024));
-			try
-			{
-				int position = 0;
-				while (position < bytes.Length)
-				{
-					int n = await input.ReadAsync(buffer.AsMemory(0, Math.Min(bytes.Length - position, buffer.Length)), token).ConfigureAwait(false);
-					if (n == 0 || !bytes.Span.Slice(position, n).SequenceEqual(buffer.AsSpan(0, n))) return false;
-					position += n;
-				}
-				return input.Length == bytes.Length;
-			}
-			finally { ArrayPool<byte>.Shared.Return(buffer); }
-		}
+		internal static ValueTask<bool> SameBytesAsync(FileInfo target, ReadOnlyMemory<byte> bytes, CancellationToken token) =>
+			RepeatWrite.SameAsync(target, null, bytes, 0, bytes.Length, true, token);
 
 		// Пробы дают только ранний отказ. Даже при совпадении всех проб
 		// равенство подтверждаем полным побайтовым сравнением.

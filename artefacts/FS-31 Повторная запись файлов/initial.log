@@ -1,0 +1,23 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск выполнения тестов; подождите...
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:01.21]     FileStorage.Tests.ResourceTests.ExistingSessionsKeepTheirFormatAcrossModeChanges [FAIL]
+  Не пройден FileStorage.Tests.ResourceTests.ExistingSessionsKeepTheirFormatAcrossModeChanges [598 ms]
+  Сообщение об ошибке:
+   Assert.Equal() Failure: Values differ
+Expected: 200
+Actual:   500
+  Трассировка стека:
+     at FileStorage.Tests.ResourceTests.<>c__DisplayClass32_1.<<ExistingSessionsKeepTheirFormatAcrossModeChanges>b__2>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HttpGroupCommitTests.cs:line 115
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.WithHttp(Func`2 test, String existingRoot, IFileStorageVirtual storage) in D:\Work\FileStorage\FileStorage.Tests\HttpUploadTests.cs:line 47
+   at FileStorage.Tests.ResourceTests.WithHttp(Func`2 test, String existingRoot, IFileStorageVirtual storage) in D:\Work\FileStorage\FileStorage.Tests\HttpUploadTests.cs:line 48
+   at FileStorage.Tests.ResourceTests.<>c__DisplayClass32_0.<<ExistingSessionsKeepTheirFormatAcrossModeChanges>g__Request|1>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HttpGroupCommitTests.cs:line 112
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.<>c.<<ExistingSessionsKeepTheirFormatAcrossModeChanges>b__32_0>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HttpGroupCommitTests.cs:line 127
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.WithUploadRoot(Func`2 run, Int64 quota) in D:\Work\FileStorage\FileStorage.Tests\HttpRecoveryTests.cs:line 117
+--- End of stack trace from previous location ---
+
+Не пройден!: не пройдено     1, пройдено   165, пропущено     0, всего   166, длительность 23 s. - FileStorage.Tests.dll (net6.0)

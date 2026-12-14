@@ -20,6 +20,19 @@ namespace FileStorage.Core.Helpers
 			}
 		}
 
+		internal static FileStream OpenComparison(string path)
+		{
+			for (int attempt = 0; ; attempt++)
+			{
+				try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
+				catch (Exception ex) when (WindowsRename.Retry(ex, attempt))
+				{
+					PublicationMetrics.Count(PublicationMetrics.CompareRetries);
+					System.Threading.Thread.Sleep(2 << attempt);
+				}
+			}
+		}
+
 		public static void CopyStream(Stream instream, Stream outstream)
 		{
 			instream.CopyTo(outstream);
@@ -30,18 +43,6 @@ namespace FileStorage.Core.Helpers
 		/// </summary>
 		public static bool FilesAreEqual(string fileName1, string fileName2)
 		{
-			static FileStream OpenComparison(string path)
-			{
-				for (int attempt = 0; ; attempt++)
-				{
-					try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
-					catch (Exception ex) when (WindowsRename.Retry(ex, attempt))
-					{
-						PublicationMetrics.Count(PublicationMetrics.CompareRetries);
-						System.Threading.Thread.Sleep(2 << attempt);
-					}
-				}
-			}
 			const int blockSize = 64 * 1024;
 			using (var stream1 = OpenComparison(fileName1))
 			using (var stream2 = new FileStream(fileName2, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
@@ -55,6 +56,13 @@ namespace FileStorage.Core.Helpers
 				{
 					var first = buffer.AsSpan(0, blockSize);
 					var second = buffer.AsSpan(blockSize, blockSize);
+					if (stream1.Length >= RepeatWrite.ProbeThreshold)
+					{
+						if (!Probe(stream1, stream2, stream1.Length - RepeatWrite.Sample, buffer) ||
+							!Probe(stream1, stream2, stream1.Length / 2, buffer))
+							return false;
+						stream1.Position = stream2.Position = 0;
+					}
 					while (true)
 					{
 						int count = Fill(stream1, first);
@@ -69,6 +77,14 @@ namespace FileStorage.Core.Helpers
 					ArrayPool<byte>.Shared.Return(buffer);
 				}
 			}
+		}
+
+		private static bool Probe(FileStream a, FileStream b, long offset, byte[] buffer)
+		{
+			a.Position = b.Position = offset;
+			var left = buffer.AsSpan(0, RepeatWrite.Sample);
+			var right = buffer.AsSpan(RepeatWrite.Sample, RepeatWrite.Sample);
+			return Fill(a, left) == left.Length && Fill(b, right) == right.Length && left.SequenceEqual(right);
 		}
 
 		private static int Fill(FileStream stream, Span<byte> block)

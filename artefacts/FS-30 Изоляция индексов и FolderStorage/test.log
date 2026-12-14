@@ -1,0 +1,26 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск обнаружения тестов; подождите...
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.5.4.1+b9eacec401 (64-bit .NET 6.0.36)
+[xUnit.net 00:00:00.12]   Discovering: FileStorage.Tests
+[xUnit.net 00:00:00.22]   Discovered:  FileStorage.Tests
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.5.4.1+b9eacec401 (64-bit .NET 6.0.36)
+[xUnit.net 00:00:00.12]   Starting:    FileStorage.Tests
+  Пройден FileStorage.Tests.ResourceTests.FolderDepthChangeRetainsSeparateShortIds [65 ms]
+  Пройден FileStorage.Tests.ResourceTests.LegacyFolderOwnerIsPreserved [44 ms]
+  Пройден FileStorage.Tests.ResourceTests.FolderIdentitySurvivesReopenAndRefresh(depth: 3, left: "abcde", right: "xyzab") [50 ms]
+  Пройден FileStorage.Tests.ResourceTests.FolderIdentitySurvivesReopenAndRefresh(depth: 3, left: "abc", right: "xyz") [26 ms]
+  Пройден FileStorage.Tests.ResourceTests.FolderIdentitySurvivesReopenAndRefresh(depth: 0, left: "abcdefg", right: "abcdefh") [19 ms]
+  Пройден FileStorage.Tests.ResourceTests.FolderIdentitySurvivesReopenAndRefresh(depth: 3, left: "a", right: "b") [28 ms]
+  Пройден FileStorage.Tests.ResourceTests.FolderIdentitySurvivesReopenAndRefresh(depth: 1, left: "ax", right: "bx") [29 ms]
+  Пройден FileStorage.Tests.ResourceTests.LegacyDepthChangeRequiresKnownOwner [14 ms]
+  Пройден FileStorage.Tests.ResourceTests.StorageRootsAreIndependentAndListingDoesNotWriteEvents [34 ms]
+[xUnit.net 00:00:00.55]   Finished:    FileStorage.Tests
+  Пройден FileStorage.Tests.ResourceTests.StorageColdStartIncludesAllLevelsAndPreservesUploads [16 ms]
+  Пройден FileStorage.Tests.ResourceTests.FolderRefreshRebuildsMissingJournalWithSeparateDates [21 ms]
+
+Тестовый запуск выполнен.
+Всего тестов: 11
+     Пройдено: 11
+ Общее время: 1,0409 Секунды

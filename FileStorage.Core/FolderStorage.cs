@@ -48,7 +48,6 @@ namespace FileStorage.Core
 			_rootDirectory = GetRoot(_settings, name);
 			_depth = LoadDepth();
 			_log = new FileStorageLog(_rootDirectory, _localLogger);
-			//Task.Factory.StartNew(() => _fileStorageVirtual.GetCount(_rootDirectory));
 		}
 
 		public static string GetRoot(IFileStorageSettings settings, string name)
@@ -68,30 +67,9 @@ namespace FileStorage.Core
 			return file.Id;
 		}
 
-		void SaveStreamToFile(Stream stream, FolderStorageInfo info)
-		{
-			var fileName = GetFullFileName(info, true);
-			var fileInfo = new FileInfo(fileName);
-			if (fileInfo?.Directory != null)
-			{
-				var tempFileName = Path.Combine(fileInfo.Directory.FullName, Guid.NewGuid() + ".tmp");
-				try
-				{
-					using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(tempFileName, asyncIO: false) : null;
-					using (var fallback = writer == null ? File.Open(tempFileName, FileMode.CreateNew, FileAccess.Write) : null)
-						StreamHelper.CopyStream(stream, writer ?? fallback);
-					MoveFile(fileName, tempFileName, fileInfo, info, writer: writer);
-				}
-				catch
-				{
-					if (_fileStorageVirtual.Exists(tempFileName))
-					{
-						_fileStorageVirtual.Delete(tempFileName);
-					}
-					throw;
-				}
-			}
-		}
+		private long SaveToPath(Stream input, FolderStorageInfo info) =>
+			FilePublication.SaveStream(_fileStorageVirtual, _log, _settings.Compression, _localLogger, input,
+				GetFullFileName(info, true), info.FolderId);
 
 		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, FolderStorageInfo info, bool contentAddressed = false, FileStream writer = null) =>
 			FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
@@ -151,7 +129,7 @@ namespace FileStorage.Core
 		public void ClearTtl(DateTime date)
 		{
 			_localLogger?.Info($"TTL Start:{date}");
-			_log.ClearExpired(date, folders: true, item =>
+			_log.ClearExpiredItems(date, folders: true, item =>
 			{
 				Delete(new FolderStorageInfo { FileId = item.Id, FolderId = item.FolderId, StorageName = _name });
 				_localLogger?.Info("TTL:" + item.Id);
@@ -211,7 +189,7 @@ namespace FileStorage.Core
 		public void Save(byte[] array, FolderStorageInfo info)
 		{
 			// поток поверх массива, без копирования данных
-			using (var stream = new MemoryStream(array, false))
+			using (var stream = new MemoryStream(array, 0, array?.Length ?? 0, writable: false, publiclyVisible: true))
 			{
 				Save(stream, info);
 			}
@@ -243,7 +221,7 @@ namespace FileStorage.Core
 
 		public Stream GetStream(FolderStorageInfo info, FileMode mode, FileAccess access, FileShare share)
 		{
-			var fileName = GetFullFileName(info);
+			var fileName = Path.Join(ResolveDirectory(info, access != FileAccess.Read || mode != FileMode.Open), info.FileId);
 			if (_fileStorageVirtual.Exists(fileName))
 			{
 				return new FileStream(fileName, mode, access,
@@ -266,17 +244,16 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public bool Delete(FolderStorageInfo info)
 		{
-			var directory = GetDirectory(info);
+			var directory = ResolveDirectory(info, true);
 			if (string.IsNullOrWhiteSpace(info.FileId))
 			{
-				// Короткий FolderId (не длиннее глубины) даёт корень хранилища — удалять его файлы нельзя.
 				if (IsRootDirectory(directory))
 					return false;
 				_fileStorageVirtual.DeleteDirectory(directory);
 				return true;
 			}
 
-			var fileName = GetFullFileName(info);
+			var fileName = Path.Join(directory, info.FileId);
 			var archive = FileArchive.GetArchiveName(fileName);
 			var exists = _fileStorageVirtual.Exists(fileName);
 			var archived = _fileStorageVirtual.Exists(archive);
@@ -337,20 +314,52 @@ namespace FileStorage.Core
 			return _fileStorageVirtual.Exists(fileName) || _fileStorageVirtual.Exists(FileArchive.GetArchiveName(fileName));
 		}
 
-		private string GetDirectory(FolderStorageInfo info)
-		{
-			var depth = _depth;
+		private const string FolderDirectory = ".fs-folders";
 
-			return GetDirectory(info, depth);
-		}
+		private static bool NeedsFullId(string id, int depth) => depth <= 1 || id.Length <= depth;
 
 		private string GetDirectory(FolderStorageInfo info, int depth)
 		{
-			var id = info.FolderId;
-			if (id == null)
-				throw new ArgumentNullException("FolderId");
-			if (info.FileId == null)
-				throw new ArgumentNullException("FileId");
+			var id = info.FolderId ?? throw new ArgumentNullException("FolderId");
+			if (info.FileId == null) throw new ArgumentNullException("FileId");
+			if (!NeedsFullId(id, depth)) return LegacyDirectory(id, depth);
+
+			// Кодировка сохраняет регистр идентификатора даже на Windows.
+			return Path.Join(_rootDirectory, FolderDirectory, "f" + Convert.ToHexString(Encoding.UTF8.GetBytes(id)));
+		}
+
+		private static bool Stored(string path) => File.Exists(path) || File.Exists(FileArchive.GetArchiveName(path));
+
+		private string ResolveDirectory(FolderStorageInfo info, bool modifying)
+		{
+			var directory = GetDirectory(info, _depth);
+			if (!NeedsFullId(info.FolderId, _depth) || string.IsNullOrWhiteSpace(info.FileId)
+				|| Stored(Path.Join(directory, info.FileId))) return directory;
+
+			var legacy = LegacyDirectory(info.FolderId, _depth);
+			var oldFile = Path.Join(legacy, info.FileId);
+			if (IsServiceFile(oldFile) || !Stored(oldFile)) return directory;
+
+			// Несколько FolderId могли ссылаться на один старый путь. Не присваиваем
+			// файл первой обратившейся папке и не меняем его без известного владельца.
+			var owners = LegacyOwners(info.FileId, legacy);
+			if (owners.Count > 0 && !owners.Contains(info.FolderId)) return directory;
+			if (modifying && owners.Count != 1)
+				throw new IOException("Cannot modify a legacy file with ambiguous FolderId: " + oldFile);
+			return legacy;
+		}
+
+		private HashSet<string> LegacyOwners(string fileId, string legacy)
+		{
+			var owners = _log.KnownFolders(fileId);
+			owners.RemoveWhere(id => id.Length == 0 || !NeedsFullId(id, _depth)
+				|| !string.Equals(Path.TrimEndingDirectorySeparator(LegacyDirectory(id, _depth)), Path.TrimEndingDirectorySeparator(legacy), PathComparison)
+				|| Stored(Path.Join(GetDirectory(new FolderStorageInfo { FolderId = id, FileId = fileId }, _depth), fileId)));
+			return owners;
+		}
+
+		private string LegacyDirectory(string id, int depth)
+		{
 			var length = _settings.ElementsCount > id.Length ? id.Length : _settings.ElementsCount;
 			var pathSb = new StringBuilder(_rootDirectory.Length + id.Length * 2);
 			//var pathSb = new StringBuilder();
@@ -427,18 +436,28 @@ namespace FileStorage.Core
 			foreach (var file in files)
 			{
 				var folderId = GetFolderIdFromPath(file);
-				// файлы в корне (FolderId не длиннее глубины) лежат там при любой глубине больше 1
-				if (folderId == null)
-					continue;
 				var fileId = Path.GetFileName(file);
+				if (folderId == null)
+				{
+					// После уменьшения глубины старый файл в корне может стать недоступен.
+					if (newDepth >= _depth) continue;
+					var owners = LegacyOwners(FileArchive.GetStoredName(fileId), Path.GetDirectoryName(file));
+					if (owners.Count != 1)
+						throw new IOException("Cannot change depth for a legacy file with ambiguous FolderId: " + file);
+					folderId = owners.Single();
+				}
 				var newDirectoryName = GetDirectory(new FolderStorageInfo()
 				{
 					FolderId = folderId,
 					FileId = fileId
 				}, newDepth);
-				var destFileName = newDirectoryName + Path.DirectorySeparatorChar + fileId;
+				var destFileName = Path.Join(newDirectoryName, fileId);
 				if (!string.Equals(file, destFileName, PathComparison))
+				{
+					if (File.Exists(destFileName))
+						throw new IOException("Destination already exists: " + destFileName);
 					moves.Add(new KeyValuePair<string, string>(file, destFileName));
+				}
 			}
 
 			foreach (var move in moves)
@@ -517,8 +536,15 @@ namespace FileStorage.Core
 		/// </summary>
 		private string GetFolderIdFromPath(string fileName)
 		{
-			if (_depth <= 1)
-				return null;
+			var directory = Path.GetDirectoryName(fileName);
+			if (string.Equals(Path.GetDirectoryName(directory), Path.Join(_rootDirectory, FolderDirectory), PathComparison))
+			{
+				var encoded = Path.GetFileName(directory);
+				if (!encoded.StartsWith("f", StringComparison.Ordinal)) return null;
+				try { return Encoding.UTF8.GetString(Convert.FromHexString(encoded.Substring(1))); }
+				catch (FormatException) { return null; }
+			}
+			if (_depth <= 1) return null;
 			var fileDirectory = Path.GetDirectoryName(fileName) + Path.DirectorySeparatorChar;
 			if (fileDirectory.Length <= _rootDirectory.Length || !fileDirectory.StartsWith(_rootDirectory, PathComparison))
 				return null;
@@ -530,7 +556,7 @@ namespace FileStorage.Core
 		/// Удаляет с диска файлы старше date, о которых нет свежих записей в журнале (например, записанные
 		/// до появления журнала), а также временные файлы и архивы журнала старше date.
 		/// </summary>
-		private void DeleteExpiredFiles(DateTime date, Func<string, bool> hasFreshSave)
+		private void DeleteExpiredFiles(DateTime date, Func<string, string, bool> hasFreshSave)
 		{
 			// Файлы со свежими записями не трогаем: при повторном сохранении того же содержимого
 			// файл не перезаписывается и сохраняет старую дату на диске.
@@ -548,7 +574,8 @@ namespace FileStorage.Core
 					continue;
 				var isStorageFile = !file.StartsWith(logDirectory, PathComparison) && !file.EndsWith(".tmp", PathComparison);
 				var id = FileArchive.GetStoredName(fileInfo.Name);
-				if (isStorageFile && hasFreshSave(id))
+				var folderId = isStorageFile ? GetFolderIdFromPath(file) : null;
+				if (isStorageFile && (folderId == null || hasFreshSave(id, folderId)))
 					continue;
 				try
 				{
@@ -558,7 +585,7 @@ namespace FileStorage.Core
 						continue;
 					}
 					var length = fileInfo.Length;
-					var folderId = isStorageFile ? GetFolderIdFromPath(file) : null;
+
 					_fileStorageVirtual.Delete(file);
 					// Об удалении пишем в журнал, чтобы его увидела синхронизация. Без папки событие
 					// относилось бы к файлу с этим id во всех папках, поэтому пишем только если папка известна.
@@ -595,7 +622,7 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public long GetCount()
 		{
-			return _fileStorageVirtual.GetCount();
+			return FileStorageVirtual.Count(_fileStorageVirtual, _rootDirectory);
 		}
 
 
@@ -605,57 +632,21 @@ namespace FileStorage.Core
 		/// <param name="offset"></param>
 		/// <param name="count"></param>
 		/// <returns></returns>
-		public List<string> GetIds(long offset, int count)
-		{
-			using var batch = _log.BeginBatch();
-			var result = new List<string>();
+		public List<string> GetIds(long offset, int count) =>
+			FileStorageVirtual.Ids(_fileStorageVirtual, _rootDirectory, offset, count);
 
-			var files = _fileStorageVirtual.GetFileNames((int)offset, count);
-			foreach (var file in files)
-			{
-				// у сжатого файла имя — "<id>.zip"
-				var id = FileArchive.GetStoredName(Path.GetFileName(file));
-
-				if (!_log.IsExists(id))
-				{
-					var fileInfo = new FileInfo(file);
-					if (!fileInfo.Exists)
-					{
-						_fileStorageVirtual.Delete(file);
-					}
-					else
-					{
-
-						_log.Write(new EventMessage()
-						{
-							Type = EventType.FileSave,
-							Size = fileInfo.Length,
-							Id = id,
-							Time = DateTime.UtcNow,
-						});
-					}
-				}
-				// id возвращаем как есть: на Linux регистр в именах файлов важен
-				result.Add(id);
-
-			}
-			return result;
-		}
-
-
-
-		//private Dictionary<string, FileInfo> _files = new Dictionary<string, FileInfo>();
-		//private SortedList<DateTime, List<string>> _fileIdsByDate = new SortedList<DateTime, List<string>>();
-		private readonly object _sync = new object();
-		//private DateTime _lastRefreshTime = DateTime.UtcNow.AddDays(-1);
 
 		/// <summary>
 		///  <see cref="IFolderStorage.RefreshLog()"/>
 		/// </summary>
 		public void RefreshLog()
 		{
-			var directories = Directory.GetDirectories(_rootDirectory);
-			RefreshSub(directories);
+			using var batch = _log.BeginBatch();
+			foreach (var file in FileStorageVirtual.DataFiles(_rootDirectory))
+			{
+				AddFile(new FileInfo(file));
+				_fileStorageVirtual.Add(file);
+			}
 
 		}
 
@@ -683,80 +674,30 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public DateTime? GetLogDateById(FolderStorageInfo info)
 		{
-			return _log.GetDateById(info.FileId);
+			return _log.FolderDate(info.FileId, info.FolderId) ?? _log.FolderDate(info.FileId, string.Empty);
 		}
 
 		private static readonly int MaxIoParallelism = Math.Max(2, Math.Min(Environment.ProcessorCount, 8));
 
-		private void RefreshSub(string[] directories)
-		{
-			// Параллельно обходим только каталоги верхнего уровня, а внутри — последовательно.
-			// Раньше вложенные Parallel.ForEach с рекурсией перегружали пул потоков дисковыми операциями.
-			var logDirectory = GetLogDirectory();
-			Parallel.ForEach(directories, new ParallelOptions { MaxDegreeOfParallelism = MaxIoParallelism }, dir =>
-			{
-				// каталог журнала событий не содержит файлов хранилища
-				if ((dir + Path.DirectorySeparatorChar).StartsWith(logDirectory, PathComparison))
-					return;
-				RefreshDirectory(dir);
-			});
-		}
-
-		private void RefreshDirectory(string dir)
-		{
-			var subDirectories = Directory.GetDirectories(dir);
-			if (subDirectories.Length > 0)
-			{
-				foreach (var subDirectory in subDirectories)
-				{
-					RefreshDirectory(subDirectory);
-				}
-				return;
-			}
-
-			foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
-			{
-				if (f.EndsWith(".tmp", PathComparison))
-					continue;
-				var fileInfo = new FileInfo(f);
-				AddFile(fileInfo);
-				// в кеш кладём полный путь — в том же виде, в каком его ищут Exists/Delete
-				_fileStorageVirtual.Add(f);
-			}
-		}
-
 		private void AddFile(FileInfo fileInfo)
 		{
+			var id = FileArchive.GetStoredName(fileInfo.Name);
+			var folder = GetFolderIdFromPath(fileInfo.ToString());
+			if (folder == null)
+			{
+				var owners = LegacyOwners(id, Path.GetDirectoryName(fileInfo.ToString()));
+				if (owners.Count != 1) return;
+				folder = owners.Single();
+			}
+			if (_log.FolderDate(id, folder) >= fileInfo.CreationTimeUtc) return;
 			_log.Write(new EventMessage()
 			{
 				Type = EventType.FileSave,
-				Id = FileArchive.GetStoredName(fileInfo.Name),
+				Id = id,
+				FolderId = folder,
 				Time = fileInfo.CreationTimeUtc,
 				Size = GetStoredLength(fileInfo)
 			});
-			//if (!_files.ContainsKey(fileInfo.Name))
-			//{
-			//	lock (_sync)
-			//	{
-			//		if (!_files.ContainsKey(fileInfo.Name))
-			//		{
-			//			_files.Add(fileInfo.Name, fileInfo);
-			//			var value = new List<string>();
-			//			if (!_fileIdsByDate.ContainsKey(fileInfo.CreationTimeUtc))
-			//			{
-			//				_fileIdsByDate.Add(fileInfo.CreationTimeUtc, value);
-			//			}
-			//			else
-			//			{
-			//				value = _fileIdsByDate[fileInfo.CreationTimeUtc];
-			//			}
-			//			value.Add(fileInfo.Name);
-
-
-
-			//		}
-			//	}
-			//}
 		}
 
 		/// <summary>
@@ -790,7 +731,7 @@ namespace FileStorage.Core
 			if (!Exists(fromId))
 				return;
 
-			var fileNameFrom = GetFullFileName(fromId);
+			var fileNameFrom = Path.Join(ResolveDirectory(fromId, true), fromId.FileId);
 			var fileNameTo = GetFullFileName(toId, true);
 			if (string.Equals(fileNameFrom, fileNameTo, PathComparison))
 				return;
@@ -857,12 +798,10 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public string GetFullFileName(FolderStorageInfo info, bool createDirectory)
 		{
-			var directory = GetDirectory(info);
+			var directory = ResolveDirectory(info, createDirectory);
 			_fileStorageVirtual.AddDirectory(directory, createDirectory);
 
-			//var fileNameTo = Path.Combine(directory, id);
-			var fileName = directory + Path.DirectorySeparatorChar + info.FileId;
-			return fileName;
+			return Path.Join(directory, info.FileId);
 		}
 
 		/// <summary>
@@ -873,7 +812,7 @@ namespace FileStorage.Core
 		public void Save(Stream stream, FolderStorageInfo info)
 		{
 
-			SaveStreamToFile(stream, info);
+			SaveToPath(stream, info);
 		}
 
 
@@ -885,8 +824,7 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public FileToken SaveStream(Stream input, FolderStorageInfo info)
 		{
-			Save(input, info);
-			return new FileToken(info.FileId, info.FileId, GetSize(info));
+			return new FileToken(info.FileId, info.FileId, SaveToPath(input, info));
 		}
 
 		/// <summary>
@@ -925,7 +863,7 @@ namespace FileStorage.Core
 		/// <returns></returns>
 		public string GetRelativeFileName(FolderStorageInfo info)
 		{
-			var directory = GetDirectory(info);
+			var directory = ResolveDirectory(info, false);
 			if (!Directory.Exists(directory))
 				return null;
 			// путь от корня хранилища; раньше возвращался только последний каталог

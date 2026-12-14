@@ -656,6 +656,9 @@ namespace FileStorage.Core.Interfaces
 
 		public DateTime? GetDateById(string id) => Index().LatestTime(id);
 
+		internal DateTime? FolderDate(string id, string folder) => Index().LatestTime(id, folder);
+		internal HashSet<string> KnownFolders(string id) => Index().KnownFolders(id);
+
 		public void Refresh(DateTime time) => Index(time);
 
 		public EventMessage GetLast() => Index().GetLast();

@@ -13,7 +13,11 @@ namespace FileStorage.Core.Interfaces
 		private readonly object _cleanup = new object();
 
 		internal void ClearExpired(DateTime cutoff, bool folders, Action<EventMessage> delete,
-			Action<DateTime, Func<string, bool>> scan, int parallelism)
+			Action<DateTime, Func<string, bool>> scan, int parallelism) =>
+			ClearExpiredItems(cutoff, folders, delete, (date, fresh) => scan(date, id => fresh(id, null)), parallelism);
+
+		internal void ClearExpiredItems(DateTime cutoff, bool folders, Action<EventMessage> delete,
+			Action<DateTime, Func<string, string, bool>> scan, int parallelism)
 		{
 			lock (_cleanup)
 			{
@@ -47,7 +51,7 @@ namespace FileStorage.Core.Interfaces
 
 					ReplaceHistory(snapshot.CleanupRows(cutoff, fresh: true), positions);
 				}
-				scan(cutoff, id => snapshot.HasFreshSave(id, cutoff));
+				scan(cutoff, (id, folder) => snapshot.HasFreshSave(id, cutoff, folder));
 			}
 		}
 
@@ -58,7 +62,10 @@ namespace FileStorage.Core.Interfaces
 			{
 				// Создаём замену до перемещения старых журналов. Пустая выборка
 				// не должна создавать журнал, содержащий только BOM.
-				using (var writer = new StreamWriter(temporary, false, Encoding.UTF8, 4096))
+				// Один дескриптор для снимка и хвоста. Повторное открытие временного
+				// файла на Windows может завершиться ошибкой совместного доступа.
+				using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+				using (var writer = new StreamWriter(output, Encoding.UTF8, 4096, leaveOpen: true))
 					foreach (var item in retained)
 						WriteLine(writer, item);
 
@@ -69,25 +76,22 @@ namespace FileStorage.Core.Interfaces
 					if (positions.Keys.Except(files).Any())
 						throw new IOException("Journal removed during TTL cleanup");
 
-					long length;
-					using (var output = new FileStream(temporary, FileMode.Append, FileAccess.Write, FileShare.None))
+					foreach (var file in files)
 					{
-						foreach (var file in files)
-						{
-							positions.TryGetValue(file, out long offset);
-							using var source = File.OpenRead(file);
-							if (source.Length < offset)
-								throw new IOException("Journal truncated during TTL cleanup");
-							if (source.Length == offset)
-								continue;
-							// Новый месяц мог начаться во время очистки.
-							if (offset == 0 && source.ReadByte() == 0xEF && source.ReadByte() == 0xBB && source.ReadByte() == 0xBF)
-								offset = 3;
-							source.Position = offset;
-							source.CopyTo(output);
-						}
-						length = output.Position;
+						positions.TryGetValue(file, out long offset);
+						using var source = File.OpenRead(file);
+						if (source.Length < offset)
+							throw new IOException("Journal truncated during TTL cleanup");
+						if (source.Length == offset)
+							continue;
+						// Новый месяц мог начаться во время очистки.
+						if (offset == 0 && source.ReadByte() == 0xEF && source.ReadByte() == 0xBB && source.ReadByte() == 0xBF)
+							offset = 3;
+						source.Position = offset;
+						source.CopyTo(output);
 					}
+					var length = output.Position;
+					output.Dispose();
 
 					var target = GetFileName(DateTime.UtcNow);
 					Directory.CreateDirectory(Path.GetDirectoryName(target));

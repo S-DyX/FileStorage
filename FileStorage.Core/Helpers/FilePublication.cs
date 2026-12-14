@@ -10,6 +10,36 @@ namespace FileStorage.Core.Helpers
     // One publication order for plain and folder storage. Only the rename may be retried.
     internal static class FilePublication
     {
+        internal static long SaveStream(IFileStorageVirtual files, IFileStorageLog log, FileCompressionSettings compression,
+            ILocalLogger logger, Stream input, string path, string folder)
+        {
+            // With asyncIO disabled both comparison and publication complete synchronously.
+            var comparison = RepeatWrite.CheckAsync(files, path, input, false, default).GetAwaiter().GetResult();
+            if (comparison.Same) return comparison.Length;
+
+            var temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using var writer = files is FileStorageVirtual ? WindowsRename.TryOpenWriter(temp, asyncIO: false) : null;
+                long length;
+                using (var fallback = writer == null ? File.Open(temp, FileMode.CreateNew, FileAccess.Write) : null)
+                {
+                    var output = writer ?? fallback;
+                    StreamHelper.CopyStream(input, output);
+                    length = output.Length;
+                }
+                PublishAsync(files, log, compression, logger, path, temp, Path.GetFileName(path), folder,
+                    false, null, default, writer, comparison.Compared).GetAwaiter().GetResult();
+                return length;
+            }
+            catch
+            {
+                if (files.Exists(temp)) files.Delete(temp);
+                FileArchive.TryDelete(temp + FileArchive.Extension + ".tmp");
+                throw;
+            }
+        }
+
         // Only a new temporary in the destination directory is eligible. Keep streams,
         // hash-addressed writes and compression on their original staging paths.
         internal static async ValueTask<bool> TrySaveArrayAsync(IFileStorageVirtual files, IFileStorageLog log,
@@ -46,10 +76,10 @@ namespace FileStorage.Core.Helpers
 
         internal static async ValueTask PublishAsync(IFileStorageVirtual files, IFileStorageLog log,
             FileCompressionSettings compression, ILocalLogger logger, string path, string temp, string id,
-            string folder, bool contentAddressed, AsyncDisk.PreparedFile? prepared, CancellationToken token, FileStream writer = null)
+            string folder, bool contentAddressed, AsyncDisk.PreparedFile? prepared, CancellationToken token, FileStream writer = null, bool compared = false)
         {
             long length = prepared?.Length ?? writer?.Length ?? new FileInfo(temp).Length;
-            var target = contentAddressed || prepared?.Same != false ? new FileInfo(path) : null;
+            var target = contentAddressed || (!compared && prepared?.Same != false) ? new FileInfo(path) : null;
             var archive = FileArchive.GetArchiveName(path);
             bool same = target?.Exists == true && target.Length == length &&
                 (contentAddressed || prepared?.Same == true || StreamHelper.FilesAreEqual(path, temp));

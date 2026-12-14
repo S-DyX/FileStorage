@@ -67,7 +67,7 @@ namespace FileStorage.Core
 				await FilePublication.TrySaveArrayAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
 					GetFullFileName(id, true), null, data, cancellationToken).ConfigureAwait(false))
 				return;
-			using var input = new MemoryStream(data, writable: false);
+			using var input = new MemoryStream(data, 0, data.Length, writable: false, publiclyVisible: true);
 			await SaveAsync(input, id, cancellationToken).ConfigureAwait(false);
 		}
 
@@ -93,6 +93,8 @@ namespace FileStorage.Core
 			cancellationToken.ThrowIfCancellationRequested();
 			ArgumentNullException.ThrowIfNull(input);
 			var path = hash ? null : GetFullFileName(id, true);
+			var comparison = await RepeatWrite.CheckAsync(_fileStorageVirtual, path, input, true, cancellationToken).ConfigureAwait(false);
+			if (comparison.Same) return new FileToken(id, id, comparison.Length);
 			var directory = hash ? Directory.CreateDirectory(_rootDirectory).FullName : Path.GetDirectoryName(path);
 			var temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
 			try
@@ -104,7 +106,7 @@ namespace FileStorage.Core
 					id = digest;
 					path = GetFullFileName(id, true);
 				}
-				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, hash, new UploadHeader { Writer = writer }).ConfigureAwait(false);
+				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, hash, new UploadHeader { Writer = writer, Compared = comparison.Compared }).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
 				await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
 					path, temp, Path.GetFileName(path), null, hash, prepared, cancellationToken, writer).ConfigureAwait(false);
@@ -164,7 +166,7 @@ namespace FileStorage.Core
 		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
 		{
 			var info = new FolderStorageInfo { FileId = request.Id, FolderId = request.FolderId };
-			var path = GetFullFileName(info);
+			var path = GetFullFileName(info, true);
 			var temp = GetTempFileName(path, request.SessionId);
 			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, _settings.Compression, async header =>
 			{
@@ -193,7 +195,7 @@ namespace FileStorage.Core
 				await FilePublication.TrySaveArrayAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
 					GetFullFileName(info, true), info.FolderId, data, cancellationToken).ConfigureAwait(false))
 				return;
-			using var input = new MemoryStream(data, writable: false);
+			using var input = new MemoryStream(data, 0, data.Length, writable: false, publiclyVisible: true);
 			await SaveAsync(input, info, cancellationToken).ConfigureAwait(false);
 		}
 
@@ -204,13 +206,15 @@ namespace FileStorage.Core
 			ArgumentNullException.ThrowIfNull(input);
 			info = new FolderStorageInfo { FileId = info.FileId, FolderId = info.FolderId };
 			var path = GetFullFileName(info, true);
+			var comparison = await RepeatWrite.CheckAsync(_fileStorageVirtual, path, input, true, cancellationToken).ConfigureAwait(false);
+			if (comparison.Same) return new FileToken(info.FileId, info.FileId, comparison.Length);
 			var directory = Path.GetDirectoryName(path);
 			var temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
 			try
 			{
 				await using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(temp) : null;
 				await AsyncDisk.StageAsync(input, temp, false, cancellationToken, writer).ConfigureAwait(false);
-				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, header: new UploadHeader { Writer = writer }).ConfigureAwait(false);
+				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, header: new UploadHeader { Writer = writer, Compared = comparison.Compared }).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
 				await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
 					path, temp, Path.GetFileName(path), info.FolderId, false, prepared, cancellationToken, writer).ConfigureAwait(false);

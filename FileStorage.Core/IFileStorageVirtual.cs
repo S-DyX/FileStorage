@@ -94,17 +94,11 @@ namespace FileStorage.Core
 	/// <summary>
 	/// <see cref="IFileStorageVirtual"/>
 	/// </summary>
-	public sealed class FileStorageVirtual : IFileStorageVirtual
+	public sealed partial class FileStorageVirtual : IFileStorageVirtual
 	{
-		// Все известные файлы: служит и проверкой «файл существует», и источником для GetCount/GetFileNames.
-		// Раньше в Core каждый файл дополнительно лежал в MemoryCache (сотни байт на запись), а все каталоги —
-		// в отдельном кеше, который ни для чего не использовался.
 		private readonly CompactIndex<byte> _files;
-		// корни хранилищ, уже обойдённые при подсчёте файлов (GetCount(rootDirectory))
-		private readonly HashSet<string> _countedDirectories = new HashSet<string>();
 		private readonly object _syncDirectory = new object();
 		private readonly object _sync = new object();
-		private static readonly int MaxIoParallelism = Math.Max(2, Math.Min(Environment.ProcessorCount, 8));
 
 		/// <summary>
 		/// Ctor
@@ -124,7 +118,7 @@ namespace FileStorage.Core
 			var key = GetKey(fileName);
 			lock (_sync)
 			{
-				if (_files.Find(key) >= 0)
+				if (IndexFor(key).Find(key) >= 0)
 					return true;
 			}
 
@@ -204,8 +198,8 @@ namespace FileStorage.Core
 			// После Move старое имя уже свободно и может принадлежать новой загрузке.
 			lock (_sync)
 			{
-				_files.Remove(GetKey(@from));
-				_files.GetOrAdd(GetKey(to), out _);
+				Change(@from, false);
+				Change(to, true);
 			}
 			PublicationMetrics.Record(PublicationMetrics.Index, index);
 			PublicationMetrics.Record(PublicationMetrics.Move, move, moved);
@@ -219,7 +213,7 @@ namespace FileStorage.Core
 		{
 			lock (_sync)
 			{
-				_files.GetOrAdd(GetKey(fileName), out _);
+				Change(fileName, true);
 			}
 		}
 		/// <summary>
@@ -230,7 +224,7 @@ namespace FileStorage.Core
 		{
 			lock (_sync)
 			{
-				_files.Remove(GetKey(fileName));
+				Change(fileName, false);
 			}
 		}
 
@@ -247,7 +241,7 @@ namespace FileStorage.Core
 					File.Delete(key);
 				else if (key != fileName && File.Exists(fileName))
 					File.Delete(fileName);
-				_files.Remove(key);
+				Change(key, false);
 			}
 		}
 
@@ -265,7 +259,7 @@ namespace FileStorage.Core
 		{
 			lock (_sync)
 			{
-				return _files.Count;
+				return _files.Count + _roots.Values.Sum(root => (long)(root.Files?.Count ?? 0));
 			}
 		}
 
@@ -280,10 +274,15 @@ namespace FileStorage.Core
 			lock (_sync)
 			{
 				offset = Math.Max(0, offset);
-				int length = Math.Max(0, Math.Min(count, _files.Count - offset));
-				var result = new List<string>(length);
-				for (int i = 0; i < length; i++)
-					result.Add(_files[offset + i].Key.ToString());
+				var result = new List<string>();
+				foreach (var files in _roots.Values.Select(r => r.Files).Prepend(_files))
+				{
+					if (files == null) continue;
+					if (result.Count >= count) break;
+					for (int i = offset; i < files.Count && result.Count < count; i++)
+						result.Add(files[i].Key.ToString());
+					offset = Math.Max(0, offset - files.Count);
+				}
 				return result;
 			}
 		}
@@ -335,7 +334,6 @@ namespace FileStorage.Core
 						Directory.Delete(directory);
 					}
 				}
-				_countedDirectories.Remove(directory);
 			}
 		}
 
@@ -344,87 +342,32 @@ namespace FileStorage.Core
 		/// </summary>
 		/// <param name="rootDirectory"></param>
 		/// <returns></returns>
-		public long GetCount(string rootDirectory)
-		{
-			bool counted;
-			lock (_syncDirectory)
-			{
-				counted = _countedDirectories.Contains(rootDirectory);
-			}
-			if (!counted && Directory.Exists(rootDirectory))
-			{
-				CountFiles(Directory.GetDirectories(rootDirectory));
-				lock (_syncDirectory)
-				{
-					_countedDirectories.Add(rootDirectory);
-				}
-			}
-			return GetCount();
-		}
+		public long GetCount(string rootDirectory) => ReadRoot(rootDirectory, 0, 0, null);
 
 		public void Drop()
 		{
-			// блокировки берём по очереди, а не вложенно: DeleteDirectory берёт их в обратном порядке
-			lock (_syncDirectory)
-			{
-				_countedDirectories.Clear();
-			}
 			lock (_sync)
 			{
+				_roots.Clear();
+				_lastRoot = null;
 				_files.Clear();
 			}
 		}
 
-		/// <summary>
-		/// <see cref="IFileStorageVirtual.ReleaseDirectory(string)"/>
-		/// </summary>
-		/// <param name="directory"></param>
 		public void ReleaseDirectory(string directory)
 		{
 			lock (_sync)
 			{
 				_files.RemovePrefix(directory);
-			}
-			lock (_syncDirectory)
-			{
-				_countedDirectories.RemoveWhere(d => d.StartsWith(directory, StringComparison.Ordinal));
-			}
-		}
-
-		private void CountFiles(string[] directories)
-		{
-			// Параллельно обходим только каталоги верхнего уровня, а внутри — последовательно.
-			// Раньше вложенные Parallel.ForEach с рекурсией перегружали пул потоков дисковыми операциями.
-			// Повторно добавленный файл не дублируется: список хранит каждый путь один раз.
-			Parallel.ForEach(directories, new ParallelOptions { MaxDegreeOfParallelism = MaxIoParallelism }, dir => CountDirectory(dir));
-		}
-
-		private void CountDirectory(string dir)
-		{
-			var subDirectories = Directory.GetDirectories(dir);
-			if (subDirectories.Length > 0)
-			{
-				foreach (var subDirectory in subDirectories)
+				foreach (var root in _roots.Values.ToArray())
 				{
-					CountDirectory(subDirectory);
+					if (root.Path.StartsWith(directory, PathComparison) ||
+						(root.Files == null && directory.StartsWith(root.Path, PathComparison)))
+						_roots.Remove(root.Path);
+					else
+						root.Files?.RemovePrefix(directory);
 				}
-				return;
-			}
-
-			foreach (var fileName in Directory.EnumerateFiles(dir))
-			{
-				if (fileName.EndsWith(".tmp"))
-				{
-					Delete(fileName);
-				}
-				else if (fileName.EndsWith(".log") || fileName.EndsWith(".old"))
-				{
-					// файлы журнала и его архивы не являются файлами хранилища
-				}
-				else
-				{
-					Add(fileName);
-				}
+				_lastRoot = null;
 			}
 		}
 	}

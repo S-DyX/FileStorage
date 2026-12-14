@@ -1,0 +1,16 @@
+  Определение проектов для восстановления...
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+  Все проекты обновлены для восстановления.
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+  Repeat -> D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\bin\Release\net6.0\Repeat.dll
+
+Сборка успешно завершена.
+
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\artefacts\FS-31 Повторная запись файлов\Repeat.csproj]
+    Предупреждений: 3
+    Ошибок: 0
+
+Прошло времени 00:00:01.89

@@ -1,0 +1,19 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск выполнения тестов; подождите...
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:01.00]     FileStorage.Tests.ResourceTests.CleanupRespectsResavesAndFolderIdentity(folders: False) [FAIL]
+  Не пройден FileStorage.Tests.ResourceTests.CleanupRespectsResavesAndFolderIdentity(folders: False) [41 ms]
+  Сообщение об ошибке:
+   System.IO.IOException : The process cannot access the file 'C:\Users\S-DyX\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{84b70bf6-208b-40aa-bc4c-da70edb96932}\Temp\171deaa21aa8462db634598bb663a657\files\Log\73b65d01bb774df28b863ded9c725515.tmp' because it is being used by another process.
+  Трассировка стека:
+     at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize)
+   at System.IO.Strategies.OSFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize)
+   at FileStorage.Core.Interfaces.FileStorageLog.ReplaceHistory(IEnumerable`1 retained, Dictionary`2 positions) in D:\Work\FileStorage\FileStorage.Core\Interfaces\FileStorageLog.Cleanup.cs:line 77
+   at FileStorage.Core.Interfaces.FileStorageLog.ClearExpiredItems(DateTime cutoff, Boolean folders, Action`1 delete, Action`2 scan, Int32 parallelism) in D:\Work\FileStorage\FileStorage.Core\Interfaces\FileStorageLog.Cleanup.cs:line 52
+   at FileStorage.Core.Interfaces.FileStorageLog.ClearExpired(DateTime cutoff, Boolean folders, Action`1 delete, Action`2 scan, Int32 parallelism) in D:\Work\FileStorage\FileStorage.Core\Interfaces\FileStorageLog.Cleanup.cs:line 17
+   at FileStorage.Core.FileStorage.ClearTtl(DateTime date) in D:\Work\FileStorage\FileStorage.Core\FileStorage.cs:line 129
+   at FileStorage.Tests.ResourceTests.CleanupRespectsResavesAndFolderIdentity(Boolean folders) in D:\Work\FileStorage\FileStorage.Tests\PeakMemoryTests.cs:line 113
+
+Не пройден!: не пройдено     1, пройдено   172, пропущено     0, всего   173, длительность 25 s. - FileStorage.Tests.dll (net6.0)

@@ -199,11 +199,11 @@ namespace FileStorage.Core.Entities
 			}
 		}
 
-		internal bool HasFreshSave(string id, DateTime cutoff)
+		internal bool HasFreshSave(string id, DateTime cutoff, string folder = null)
 		{
 			var month = GetDateTime(cutoff);
 			foreach (var pair in _group)
-				if (pair.Key >= month && pair.Value.HasFreshSave(id, cutoff))
+				if (pair.Key >= month && pair.Value.HasFreshSave(id, cutoff, folder))
 					return true;
 			return false;
 		}
@@ -239,19 +239,28 @@ namespace FileStorage.Core.Entities
 			}
 		}
 
-		internal DateTime? LatestTime(string id)
+		internal DateTime? LatestTime(string id, string folder = null)
 		{
 			lock (_sync)
 			{
 				DateTime? latest = null;
 				foreach (var group in _group.Values)
 				{
-					var timestamp = group.LatestTime(id);
+					var timestamp = group.LatestTime(id, folder);
 					if (timestamp.HasValue && (!latest.HasValue || timestamp.Value > latest.Value))
 						latest = timestamp;
 				}
 				return latest;
 			}
+		}
+
+		internal HashSet<string> KnownFolders(string id)
+		{
+			var latest = new Dictionary<string, EventMessage>();
+			lock (_sync)
+				foreach (var group in _group.Values)
+					group.AddFolders(id, latest);
+			return latest.Where(pair => pair.Value.Type == EventType.FileSave).Select(pair => pair.Key).ToHashSet();
 		}
 
 		public List<EventMessage> GetByDate(string id)
@@ -445,7 +454,7 @@ namespace FileStorage.Core.Entities
 			}
 		}
 
-		internal bool HasFreshSave(string id, DateTime cutoff)
+		internal bool HasFreshSave(string id, DateTime cutoff, string folder = null)
 		{
 			int index = _events.Find(id);
 			if (index < 0)
@@ -454,11 +463,13 @@ namespace FileStorage.Core.Entities
 			if (value.Detail is Dictionary<string, EventMessage> folders)
 			{
 				foreach (var item in folders.Values)
-					if (item.Type == EventType.FileSave && item.Time > cutoff)
+					if ((folder == null || string.IsNullOrEmpty(item.FolderId) || folder == item.FolderId) &&
+						item.Type == EventType.FileSave && item.Time > cutoff)
 						return true;
 				return false;
 			}
-			return value.Type == EventType.FileSave && value.Timestamp > cutoff;
+			return (folder == null || string.IsNullOrEmpty(value.Folder) || folder == value.Folder) &&
+				value.Type == EventType.FileSave && value.Timestamp > cutoff;
 		}
 
 		internal bool Supersedes(EventMessage candidate, DateTime cutoff, bool folders)
@@ -497,7 +508,7 @@ namespace FileStorage.Core.Entities
 			return latest;
 		}
 
-		internal DateTime? LatestTime(string id)
+		internal DateTime? LatestTime(string id, string folder = null)
 		{
 			lock (_sync)
 			{
@@ -505,7 +516,32 @@ namespace FileStorage.Core.Entities
 				if (index < 0)
 					return null;
 				ref var value = ref _events[index].Value;
-				return value.Detail is Dictionary<string, EventMessage> folders ? Latest(folders).Time : value.Timestamp;
+				if (value.Detail is Dictionary<string, EventMessage> folders)
+					return folder == null ? Latest(folders).Time :
+						folders.TryGetValue(folder, out var item) ? item.Time : null;
+				return folder == null || folder == (value.Folder ?? string.Empty) ? value.Timestamp : null;
+			}
+		}
+
+		internal void AddFolders(string id, Dictionary<string, EventMessage> result)
+		{
+			void Remember(EventMessage item)
+			{
+				if (!string.IsNullOrEmpty(item.FolderId) &&
+					(!result.TryGetValue(item.FolderId, out var stored) || item.Time >= stored.Time))
+					result[item.FolderId] = item;
+			}
+
+			lock (_sync)
+			{
+				int index = _events.Find(id);
+				if (index < 0) return;
+				ref var value = ref _events[index].Value;
+				if (value.Detail is Dictionary<string, EventMessage> folders)
+				{
+					foreach (var item in folders.Values) Remember(item);
+				}
+				else Remember(value.Read(_events[index].Key));
 			}
 		}
 
