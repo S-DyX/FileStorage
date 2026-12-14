@@ -1,0 +1,13 @@
+net6.0 707 -> 707, differences 0
+net8.0 707 -> 707, differences 0
+net9.0 707 -> 707, differences 0
+net10.0 707 -> 707, differences 0
+
+FullName                         Length
+--------                         ------
+README.md                         24351
+lib/net10.0/FileStorage.Core.dll 247296
+lib/net6.0/FileStorage.Core.dll  247808
+lib/net8.0/FileStorage.Core.dll  247296
+lib/net9.0/FileStorage.Core.dll  247296
+

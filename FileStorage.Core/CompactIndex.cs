@@ -18,8 +18,42 @@ namespace FileStorage.Core
 		private const int PageSize = 1024;
 		private readonly bool _paths;
 		private readonly List<Entry[]> _pages = new();
+		private Stack<Entry[]> _spares;
+
+		// Только для неопубликованного индекса. Повторно используем память,
+		// но не ключи, значения, ссылки и цепочки из повреждённого снимка.
+		internal void RecycleInto(Stack<Entry[]> pages)
+		{
+			foreach (var page in _pages)
+			{
+				if (page.Length != PageSize) continue;
+				Array.Clear(page);
+				pages.Push(page);
+			}
+			Clear();
+		}
+
+		internal void Reuse(Stack<Entry[]> pages) => _spares = pages;
+
 		// В цепочке 0 означает конец, остальные значения равны позиции + 1.
 		private int[] _buckets = Array.Empty<int>();
+		// Временная маска старших битов хеша для каждой цепочки. При загрузке
+		// новых id позволяет не читать случайную страницу, если совпадение исключено.
+		private byte[] _hints;
+		internal void StartLoading() => _hints = Array.Empty<byte>();
+		internal void ReserveForLoad(int entries)
+		{
+			if (entries > _buckets.Length) Rebuild(BucketCount(entries));
+		}
+
+		internal void FinishLoading()
+		{
+			_hints = null;
+			if (_buckets.Length > PageSize && Count <= _buckets.Length / 2)
+				Rebuild(BucketCount(Count));
+		}
+
+		private static byte Hint(int hash) => (byte)(1 << ((hash >> 29) & 7));
 		private string _lastPrefix;
 		internal int Count { get; private set; }
 
@@ -74,19 +108,21 @@ namespace FileStorage.Core
 		internal ref Entry GetOrAddId(ReadOnlySpan<char> id, CompactKey key, out bool added)
 		{
 			int hash = string.GetHashCode(id, StringComparison.Ordinal);
-			int existing = Find(id, hash);
+			int existing = _hints is { Length: > 0 } && (_hints[hash & (_hints.Length - 1)] & Hint(hash)) == 0
+				? -1 : Find(id, hash);
 			added = existing < 0;
 			if (!added)
 				return ref this[existing];
 			return ref Insert(key, hash);
 		}
 
-		private ref Entry Insert(CompactKey key, int hash)
+		internal ref Entry Insert(CompactKey key, int hash)
 		{
 			if (Count == _buckets.Length)
 				Rebuild(BucketCount(Count + 1));
 			if (Count % PageSize == 0)
-				_pages.Add(new Entry[Math.Min(_buckets.Length, PageSize)]);
+				_pages.Add(_buckets.Length >= PageSize && _spares != null && _spares.TryPop(out var spare)
+					? spare : new Entry[Math.Min(_buckets.Length, PageSize)]);
 			else if (Count < PageSize && Count == _pages[0].Length)
 			{
 				var first = _pages[0];
@@ -104,7 +140,9 @@ namespace FileStorage.Core
 		private void Link(int position)
 		{
 			ref var entry = ref this[position];
-			ref int head = ref _buckets[entry.Hash & (_buckets.Length - 1)];
+			int bucket = entry.Hash & (_buckets.Length - 1);
+			if (_hints is { Length: > 0 }) _hints[bucket] |= Hint(entry.Hash);
+			ref int head = ref _buckets[bucket];
 			entry.Next = head;
 			head = position + 1;
 		}
@@ -112,8 +150,21 @@ namespace FileStorage.Core
 		private void Rebuild(int size)
 		{
 			_buckets = new int[size];
-			for (int i = 0; i < Count; i++)
-				Link(i);
+			if (_hints != null && size >= 4096) _hints = new byte[size];
+			int position = 0;
+			foreach (var page in _pages)
+			{
+				int length = Math.Min(Count - position, page.Length);
+				for (int i = 0; i < length; i++)
+				{
+					ref var entry = ref page[i];
+					int bucket = entry.Hash & (size - 1);
+					if (_hints is { Length: > 0 }) _hints[bucket] |= Hint(entry.Hash);
+					ref int head = ref _buckets[bucket];
+					entry.Next = head;
+					head = ++position;
+				}
+			}
 		}
 
 		private void Unlink(int position)
@@ -128,8 +179,11 @@ namespace FileStorage.Core
 		internal void Remove(string key)
 		{
 			int position = Find(key);
-			if (position < 0)
-				return;
+			if (position >= 0) RemoveAt(position);
+		}
+
+		internal void RemoveAt(int position)
+		{
 			Unlink(position);
 			int last = --Count;
 			if (position != last)

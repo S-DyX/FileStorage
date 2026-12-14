@@ -1,0 +1,18 @@
+param([ValidateSet("old","new")][string[]]$Versions=@("old","new"), [int]$Tail=4096,[int]$Rows=2000000)
+$ErrorActionPreference="Stop"
+Push-Location $PSScriptRoot
+try {
+    foreach ($Variant in $Versions) {
+        $package=if($Variant -eq "old") {"../FS-36 Снимок индекса и инкрементальная загрузка/FileStorage.Core.10.0.41.nupkg"} else {"FileStorage.Core.10.0.42.nupkg"}
+        $dir=New-Item -ItemType Directory -Force -Path "bin/$Variant"
+        $zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $package))
+        try {[IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry("lib/net6.0/FileStorage.Core.dll"),(Join-Path $dir.FullName "FileStorage.Core.dll"),$true)}
+        finally {$zip.Dispose()}
+        dotnet build Recovery.csproj -c Release -m:1 -t:Rebuild "-p:Variant=$Variant" -p:UseSharedCompilation=false -p:NuGetAudit=false > "bin/build-$Variant.log"
+        if ($LASTEXITCODE){throw "Build failed"}
+        Copy-Item 'bin/Release/net6.0/Recovery.*' $dir.FullName
+        dotnet "bin/$Variant/Recovery.dll" $Tail $Rows $Variant > "$Variant.csv" 2> "bin/$Variant-errors.log"
+        if ($LASTEXITCODE){throw "Run failed"}
+        Get-Content "$Variant.csv"
+    }
+} finally {Pop-Location}

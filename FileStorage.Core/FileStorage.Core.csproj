@@ -5,7 +5,7 @@
     <LangVersion>latest</LangVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>Stanislav Batyrgareev</Authors>
-    <Version>10.0.38</Version>
+    <Version>10.0.42</Version>
     <AssemblyVersion></AssemblyVersion>
     <Description>FileStorage.Core is Hierarchical file storage</Description>
     <Copyright>Stanislav Batyrgareev</Copyright>
@@ -16,7 +16,7 @@
     <FileVersion></FileVersion>
     <PackageTags>file storage disk hierarchical bsa filestorage files stream store</PackageTags>
     <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
-    <PackageReleaseNotes>Reduce allocations for path construction, indexed lookups and file size queries.</PackageReleaseNotes>
+    <PackageReleaseNotes>Write journal snapshots in the background, reduce memory during recovery and accelerate initial indexing.</PackageReleaseNotes>
     <Title>FileStorage</Title>
   </PropertyGroup>
 

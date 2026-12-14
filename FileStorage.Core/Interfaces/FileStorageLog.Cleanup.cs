@@ -1,4 +1,5 @@
 using FileStorage.Core.Entities;
+using FileStorage.Core.Helpers;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,30 +18,64 @@ namespace FileStorage.Core.Interfaces
 			ClearExpiredItems(cutoff, folders, delete, (date, fresh) => scan(date, id => fresh(id, null)), parallelism);
 
 		internal void ClearExpiredItems(DateTime cutoff, bool folders, Action<EventMessage> delete,
-			Action<DateTime, Func<string, string, bool>> scan, int parallelism)
+			Action<DateTime, Func<string, string, bool>> scan, int parallelism, bool localFiles = false)
 		{
 			lock (_cleanup)
 			{
 				using var batch = BeginBatch();
+				bool HasFreshSave(string id, string folder)
+				{
+					lock (_syncSave) return Index().HasFreshSave(id, cutoff, folder);
+				}
+				// Без загруженного индекса сначала проверяем только UTC-метки.
+				// Старый формат, неполная строка или истёкшая запись требуют обычного разбора.
+				List<KeyValuePair<DateTime, string>> logs;
+				lock (_syncSave)
+				{
+					Flush();
+					logs = _scope == null ? GetLogFiles() : null;
+				}
+				if (logs != null && logs.All(log => LoadFromFile(new FileInfoLocal { FileName = log.Value }, null, cutoff)))
+				{
+					scan(cutoff, HasFreshSave);
+					return;
+				}
+
 				EventMessageScope snapshot;
-				Dictionary<string, long> positions;
+				Dictionary<string, long> positions = null;
 				lock (_syncSave)
 				{
 					Flush();
 					Index(DateTime.MinValue);
 					Check();
-					// Отсоединяем компактный индекс. Новые записи можно сбрасывать
-					// обычными порциями, дописанный хвост перенесём при замене.
 					snapshot = _scope;
-					positions = _files.ToDictionary(file => file.FileName, file => file.Position);
-					_scope = null;
-					_files = null;
+					// Если все события свежие, сохраняем прогретый индекс для следующих запросов.
+					if (snapshot.EarliestEvent <= cutoff)
+					{
+						positions = _files.ToDictionary(file => file.FileName, file => file.Position);
+						_generation++;
+						_scope = null;
+						_files = null;
+					}
+				}
+				if (positions == null)
+				{
+					scan(cutoff, HasFreshSave);
+					return;
 				}
 
+				// Отсоединённый индекс остаётся неизменным, дописанный хвост переносим при замене.
 				var expired = snapshot.CleanupRows(cutoff, fresh: false);
-				if (!folders || expired.Any())
+				if (expired.Any())
 				{
-					var candidates = expired.Where(item => snapshot.CanExpire(item, cutoff, folders));
+					var deletions = snapshot.CleanupRows(cutoff, fresh: false, candidatesOnly: true);
+					// Для небольших журналов дешевле сразу проверить отдельные пути.
+					if (localFiles && snapshot.ManyExpired(cutoff))
+					{
+						var filter = new TtlFileFilter(_rootDirectory);
+						deletions = snapshot.CleanupRows(cutoff, fresh: false, filter, candidatesOnly: true);
+					}
+					var candidates = deletions.Where(item => snapshot.CanExpire(item, cutoff, folders));
 					if (parallelism == 1)
 					{
 						foreach (var item in candidates)
@@ -49,13 +84,13 @@ namespace FileStorage.Core.Interfaces
 					else
 						Parallel.ForEach(candidates, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, delete);
 
-					ReplaceHistory(snapshot.CleanupRows(cutoff, fresh: true), positions);
+					ReplaceHistory(snapshot, cutoff, positions);
 				}
 				scan(cutoff, (id, folder) => snapshot.HasFreshSave(id, cutoff, folder));
 			}
 		}
 
-		private void ReplaceHistory(IEnumerable<EventMessage> retained, Dictionary<string, long> positions)
+		private void ReplaceHistory(EventMessageScope snapshot, DateTime cutoff, Dictionary<string, long> positions)
 		{
 			var temporary = Path.Combine(GetRootLogDir(), Guid.NewGuid().ToString("N") + ".tmp");
 			try
@@ -66,8 +101,7 @@ namespace FileStorage.Core.Interfaces
 				// файла на Windows может завершиться ошибкой совместного доступа.
 				using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 				using (var writer = new StreamWriter(output, Encoding.UTF8, 4096, leaveOpen: true))
-					foreach (var item in retained)
-						WriteLine(writer, item);
+					snapshot.WriteFresh(writer, cutoff);
 
 				lock (_syncSave)
 				{
@@ -113,6 +147,7 @@ namespace FileStorage.Core.Interfaces
 							File.Move(file.Backup, file.Original);
 						throw;
 					}
+					_generation++;
 					_scope = null;
 					_files = null;
 				}

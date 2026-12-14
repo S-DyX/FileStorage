@@ -132,11 +132,12 @@ namespace FileStorage.Core
 		public void ClearTtl(DateTime date)
 		{
 			_localLogger?.Info($"TTL Start:{date}");
+			using var directories = new TtlDirectories();
 			_log.ClearExpiredItems(date, folders: true, item =>
 			{
-				Delete(new FolderStorageInfo { FileId = item.Id, FolderId = item.FolderId, StorageName = _name });
+				DeleteCore(new FolderStorageInfo { FileId = item.Id, FolderId = item.FolderId, StorageName = _name }, directories);
 				_localLogger?.Info("TTL:" + item.Id);
-			}, DeleteExpiredFiles, MaxIoParallelism);
+			}, DeleteExpiredFiles, MaxIoParallelism, _fileStorageVirtual is FileStorageVirtual);
 		}
 
 		public void Drop()
@@ -245,7 +246,9 @@ namespace FileStorage.Core
 		/// </summary>
 		/// <param name="info"></param>
 		/// <returns></returns>
-		public bool Delete(FolderStorageInfo info)
+		public bool Delete(FolderStorageInfo info) => DeleteCore(info, null);
+
+		private bool DeleteCore(FolderStorageInfo info, TtlDirectories directories)
 		{
 			var directory = ResolveDirectory(info, true);
 			if (string.IsNullOrWhiteSpace(info.FileId))
@@ -269,7 +272,10 @@ namespace FileStorage.Core
 			if (archived)
 				_fileStorageVirtual.Delete(archive);
 			if (!IsRootDirectory(directory))
-				FileStorageVirtual.TryRemoveEmptyDirectory(directory);
+			{
+				if (directories == null) FileStorageVirtual.TryRemoveEmptyDirectory(directory);
+				else directories.Add(directory);
+			}
 
 			if (!info.DoNotNeedLog)
 			{
@@ -538,19 +544,11 @@ namespace FileStorage.Core
 			// Файлы со свежими записями не трогаем: при повторном сохранении того же содержимого
 			// файл не перезаписывается и сохраняет старую дату на диске.
 			var logDirectory = GetLogDirectory();
-			var depthFileName = GetDepthFileName();
-			foreach (var file in Directory.EnumerateFiles(_rootDirectory, "*", SearchOption.AllDirectories))
+			foreach (var entry in StorageWalk.Files(_rootDirectory, expired: date))
 			{
-				if (string.Equals(file, depthFileName, PathComparison))
-					continue;
-				var fileInfo = new FileInfo(file);
-				if (fileInfo.Extension == ".log")
-					continue;
-				var lastChange = fileInfo.CreationTimeUtc > fileInfo.LastWriteTimeUtc ? fileInfo.CreationTimeUtc : fileInfo.LastWriteTimeUtc;
-				if (lastChange >= date)
-					continue;
+				var file = entry.Path;
 				var isStorageFile = !file.StartsWith(logDirectory, PathComparison) && !file.EndsWith(".tmp", PathComparison);
-				var id = FileArchive.GetStoredName(fileInfo.Name);
+				var id = FileArchive.GetStoredName(Path.GetFileName(file));
 				var folderId = isStorageFile ? GetFolderIdFromPath(file) : null;
 				if (isStorageFile && (folderId == null || hasFreshSave(id, folderId)))
 					continue;
@@ -562,7 +560,7 @@ namespace FileStorage.Core
 						continue;
 					}
 					using var guard = PathLocks.Logical.Enter(FileArchive.GetStoredName(file));
-					fileInfo.Refresh();
+					var fileInfo = new FileInfo(file);
 					if (!fileInfo.Exists || fileInfo.LastWriteTimeUtc >= date || fileInfo.CreationTimeUtc >= date) continue;
 					var length = fileInfo.Length;
 					_fileStorageVirtual.Delete(file);
@@ -620,13 +618,19 @@ namespace FileStorage.Core
 		/// </summary>
 		public void RefreshLog()
 		{
-			using var batch = _log.BeginBatch();
-			foreach (var file in FileStorageVirtual.DataFiles(_rootDirectory))
+			string directory = null, folder = null;
+			_log.Restore(_fileStorageVirtual, (file, id) =>
 			{
-				AddFile(new FileInfo(file));
-				_fileStorageVirtual.Add(file);
-			}
-
+				var parent = Path.GetDirectoryName(file.AsSpan());
+				if (directory == null || !parent.SequenceEqual(directory.AsSpan()))
+				{
+					directory = parent.ToString();
+					folder = GetFolderIdFromPath(file);
+				}
+				if (folder != null) return folder;
+				var owners = LegacyOwners(id, directory);
+				return owners.Count == 1 ? owners.Single() : null;
+			});
 		}
 
 		//public string GetLatestId()
@@ -657,38 +661,6 @@ namespace FileStorage.Core
 		}
 
 		private static readonly int MaxIoParallelism = Math.Max(2, Math.Min(Environment.ProcessorCount, 8));
-
-		private void AddFile(FileInfo fileInfo)
-		{
-			var id = FileArchive.GetStoredName(fileInfo.Name);
-			var folder = GetFolderIdFromPath(fileInfo.ToString());
-			if (folder == null)
-			{
-				var owners = LegacyOwners(id, Path.GetDirectoryName(fileInfo.ToString()));
-				if (owners.Count != 1) return;
-				folder = owners.Single();
-			}
-			if (_log.FolderDate(id, folder) >= fileInfo.CreationTimeUtc) return;
-			_log.Write(new EventMessage()
-			{
-				Type = EventType.FileSave,
-				Id = id,
-				FolderId = folder,
-				Time = fileInfo.CreationTimeUtc,
-				Size = GetStoredLength(fileInfo)
-			});
-		}
-
-		/// <summary>
-		/// Размер содержимого файла: у архива — размер распакованного файла
-		/// </summary>
-		private static long GetStoredLength(FileInfo fileInfo)
-		{
-			if (!fileInfo.Name.EndsWith(FileArchive.Extension, StringComparison.OrdinalIgnoreCase))
-				return fileInfo.Length;
-			var length = FileArchive.GetLength(fileInfo.FullName);
-			return length >= 0 ? length : fileInfo.Length;
-		}
 
 		/// <summary>
 		/// <see cref="IFolderStorage.GetFullFileName(FolderStorageInfo)"/>

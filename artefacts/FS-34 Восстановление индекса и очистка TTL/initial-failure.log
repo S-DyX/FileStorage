@@ -1,0 +1,22 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск выполнения тестов; подождите...
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:08.53]     FileStorage.Tests.ResourceTests.FailedGroupedPublishCanResumeAfterRestart [FAIL]
+  Не пройден FileStorage.Tests.ResourceTests.FailedGroupedPublishCanResumeAfterRestart [145 ms]
+  Сообщение об ошибке:
+   Assert.Equal() Failure: Values differ
+Expected: 200
+Actual:   500
+  Трассировка стека:
+     at FileStorage.Tests.ResourceTests.<>c__DisplayClass33_0.<<FailedGroupedPublishCanResumeAfterRestart>b__2>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HttpGroupCommitTests.cs:line 149
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.WithHttp(Func`2 test, String existingRoot, IFileStorageVirtual storage) in D:\Work\FileStorage\FileStorage.Tests\HttpUploadTests.cs:line 47
+   at FileStorage.Tests.ResourceTests.WithHttp(Func`2 test, String existingRoot, IFileStorageVirtual storage) in D:\Work\FileStorage\FileStorage.Tests\HttpUploadTests.cs:line 48
+   at FileStorage.Tests.ResourceTests.<>c.<<FailedGroupedPublishCanResumeAfterRestart>b__33_0>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HttpGroupCommitTests.cs:line 146
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.WithUploadRoot(Func`2 run, Int64 quota) in D:\Work\FileStorage\FileStorage.Tests\HttpRecoveryTests.cs:line 117
+   at FileStorage.Tests.ResourceTests.WithGroupedUploads(Func`2 test) in D:\Work\FileStorage\FileStorage.Tests\HttpGroupCommitTests.cs:line 65
+--- End of stack trace from previous location ---
+
+Не пройден!: не пройдено     1, пройдено   196, пропущено     0, всего   197, длительность 27 s. - FileStorage.Tests.dll (net6.0)

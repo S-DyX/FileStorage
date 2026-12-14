@@ -112,9 +112,10 @@ namespace FileStorage.Core.Interfaces
 			}
 		}
 
-		private void Unload()
+		private void Unload(bool closing = false)
 		{
 			FlushOrRetry();
+			SaveSnapshot(closing);
 			_scope = null;
 			_files = null;
 			_newEvents.TrimExcess();
@@ -157,6 +158,8 @@ namespace FileStorage.Core.Interfaces
 			}
 		}
 
+		private static readonly Regex LogName = new Regex(@"(?<y>[0-9]{4})(?<m>[0-9]{2})\.log");
+
 		/// <summary>
 		/// Файлы журнала (Log/yyyyMM/yyyyMM.log) с месяцем, к которому они относятся, по возрастанию месяца
 		/// </summary>
@@ -167,14 +170,15 @@ namespace FileStorage.Core.Interfaces
 			if (!Directory.Exists(rootLogDir))
 				return result;
 
-			var regex = new Regex("(?<y>\\d{4})(?<m>\\d{2})\\.log");
-			foreach (var file in Directory.GetFiles(rootLogDir, "*.log", SearchOption.AllDirectories))
+			foreach (var file in Directory.EnumerateFiles(rootLogDir, "*.log", new EnumerationOptions
+			{ RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }))
 			{
-				var match = regex.Match(Path.GetFileName(file));
+				var match = LogName.Match(Path.GetFileName(file));
 				if (!match.Success)
 					continue;
 				var year = int.Parse(match.Groups["y"].Value);
 				var month = int.Parse(match.Groups["m"].Value);
+				if (year < 1 || month < 1 || month > 12) continue;
 				var date = new DateTime(year, month, 1, 0, 0, 0, 0, DateTimeKind.Utc);
 				result.Add(new KeyValuePair<DateTime, string>(date, file));
 			}
@@ -186,12 +190,15 @@ namespace FileStorage.Core.Interfaces
 		/// </summary>
 		public void Dispose()
 		{
+			System.Threading.Tasks.Task completion;
 			lock (_syncSave)
 			{
 				_suspended = true;
 				if (_batches == 0)
-					Unload();
+					Unload(closing: true);
+				completion = _snapshotTask;
 			}
+			if (!System.Threading.Monitor.IsEntered(_syncSave)) completion.GetAwaiter().GetResult();
 		}
 
 		public void Write(EventType type, string fileId, long size, string folderId)
@@ -234,6 +241,7 @@ namespace FileStorage.Core.Interfaces
 						notSaved.Add(eventMessage);
 				}
 				_newEvents.Clear();
+				_generation++;
 
 				_scope = null;
 				_files = null;
@@ -284,12 +292,11 @@ namespace FileStorage.Core.Interfaces
 				foreach (var file in _files)
 				{
 					var info = new FileInfo(file.FileName);
-					if (!info.Exists)
-						continue;
+					if (!info.Exists) { Reload(); return; }
 					if (info.Length == file.Position && info.LastWriteTimeUtc == file.LastWriteTimeUtc)
 						continue;
 
-					if (info.Length <= file.Position)
+					if (info.Length <= file.Position || file != _files[_files.Count - 1] || !_snapshotTask.IsCompleted)
 					{
 						// После усечения или замены прежние записи могут исчезнуть.
 						// Собираем новый индекс отдельно и сохраняем несброшенные события.
@@ -297,7 +304,9 @@ namespace FileStorage.Core.Interfaces
 						return;
 					}
 
+					long previous = file.Position;
 					LoadFromFile(file, _scope);
+					_tailBytes += file.Position - previous;
 					file.LastWriteTimeUtc = info.LastWriteTimeUtc;
 				}
 			}
@@ -305,15 +314,38 @@ namespace FileStorage.Core.Interfaces
 
 		private void Reload()
 		{
-			var scope = new EventMessageScope();
+			_generation++;
+			var logs = GetLogFiles();
 			var files = new List<FileInfoLocal>();
-			foreach (var log in GetLogFiles())
+			var scope = new EventMessageScope { Loading = true };
+			_snapshotNeeded = !ReadSnapshot(scope, logs, files);
+			_tailBytes = 0;
+			if (_snapshotNeeded)
 			{
-				var file = new FileInfoLocal { FileName = log.Value, LastWriteTimeUtc = File.GetLastWriteTimeUtc(log.Value) };
-				scope.SetMinMax(log.Key);
-				LoadFromFile(file, scope);
-				files.Add(file);
+				if (files.Count > 0) scope = scope.RestartLoading();
+				files.Clear();
 			}
+			int restored = files.Count;
+			for (int i = 0; i < logs.Count; i++)
+			{
+				var log = logs[i];
+				FileInfoLocal file;
+				if (i < restored)
+				{
+					file = files[i];
+					if (i < restored - 1 || new FileInfo(file.FileName).Length == file.Position) continue;
+				}
+				else
+				{
+					file = new FileInfoLocal { FileName = log.Value, LastWriteTimeUtc = File.GetLastWriteTimeUtc(log.Value) };
+					files.Add(file);
+				}
+				scope.SetMinMax(log.Key);
+				long start = file.Position;
+				LoadFromFile(file, scope);
+				_tailBytes += file.Position - start;
+			}
+			scope.FinishLoading();
 			foreach (var pending in _newEvents)
 				scope.Add(pending);
 			_files = files;
@@ -335,10 +367,11 @@ namespace FileStorage.Core.Interfaces
 		private void Save(List<EventMessage> items, DateTime date, bool trackAppend = false)
 		{
 			var fileName = GetFileName(date);
-			long start, end;
+			long start, end, before;
 			using (var stream = OpenJournal(fileName))
 			{
 				start = stream.Position;
+				before = trackAppend && start != 0 ? BeforeAppend(fileName) : 0;
 				using (var writer = new StreamWriter(stream, Encoding.UTF8, 4096, leaveOpen: true))
 				{
 					foreach (var item in items)
@@ -347,6 +380,7 @@ namespace FileStorage.Core.Interfaces
 				end = stream.Position;
 			}
 
+			if (before != 0) TrackAppend(fileName, start, before, end);
 			if (!trackAppend || _scope == null)
 				return;
 
@@ -359,6 +393,7 @@ namespace FileStorage.Core.Interfaces
 			}
 			if (file.Position == start)
 			{
+				_tailBytes += end - start;
 				file.Position = end;
 				file.LastWriteTimeUtc = File.GetLastWriteTimeUtc(fileName);
 			}
@@ -407,14 +442,17 @@ namespace FileStorage.Core.Interfaces
 		/// а уже прочитанные строки пропускались по счётчику: раз в минуту весь месячный журнал читался
 		/// с диска и разбивался на строки. Неполная последняя строка (журнал дописывается) остаётся до следующего чтения.
 		/// </summary>
-		private static void LoadFromFile(FileInfoLocal fileInfoLocal, EventMessageScope scope)
+		private static bool LoadFromFile(FileInfoLocal fileInfoLocal, EventMessageScope scope, DateTime? cutoff = null)
 		{
 			using (var fileStream = new FileStream(fileInfoLocal.FileName, FileMode.Open, FileAccess.Read,
-				FileShare.ReadWrite | FileShare.Delete, ReadBufferSize))
+				FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan))
 			{
 				long position = fileStream.Length < fileInfoLocal.Position ? 0 : fileInfoLocal.Position;
 				fileStream.Position = position;
+				if (scope?.Loading == true)
+					scope.EstimatedRows = (int)Math.Min(2 * 1024 * 1024, (fileStream.Length - position) / 76);
 				var buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+				Span<char> scratch = stackalloc char[256];
 				try
 				{
 					var count = 0;
@@ -426,7 +464,15 @@ namespace FileStorage.Core.Interfaces
 						int end;
 						while ((end = Array.IndexOf(buffer, (byte)'\n', start, count - start)) >= 0)
 						{
-							ParseLine(buffer, start, end - start, position + start == 0, scope);
+							if (cutoff.HasValue)
+							{
+								var line = buffer.AsSpan(start, end - start);
+								if (position + start == 0 && line.StartsWith(Utf8Preamble))
+									line = line.Slice(Utf8Preamble.Length);
+								if (!TryTimestamp(line, out var time) || time <= cutoff.Value) return false;
+							}
+							else
+								ParseLine(buffer, start, end - start, position + start == 0, scope, scratch);
 							start = end + 1;
 						}
 
@@ -437,6 +483,7 @@ namespace FileStorage.Core.Interfaces
 						// строка длиннее буфера
 						if (count == buffer.Length)
 						{
+							if (cutoff.HasValue) return false;
 							var larger = ArrayPool<byte>.Shared.Rent(checked(buffer.Length * 2));
 							Buffer.BlockCopy(buffer, 0, larger, 0, count);
 							ArrayPool<byte>.Shared.Return(buffer);
@@ -444,6 +491,7 @@ namespace FileStorage.Core.Interfaces
 						}
 					}
 					fileInfoLocal.Position = position;
+					return count == 0;
 				}
 				finally
 				{
@@ -452,7 +500,15 @@ namespace FileStorage.Core.Interfaces
 			}
 		}
 
-		private static void ParseLine(byte[] buffer, int offset, int length, bool isFileStart, EventMessageScope scope)
+		private static bool TryTimestamp(ReadOnlySpan<byte> line, out DateTime utc)
+		{
+			utc = default;
+			return line.Length > 28 && line[27] == 'Z' && line[28] == ';' &&
+				Utf8Parser.TryParse(line.Slice(0, 28), out utc, out int used, 'O') &&
+				used == 28 && utc.Kind == DateTimeKind.Utc;
+		}
+
+		private static void ParseLine(byte[] buffer, int offset, int length, bool isFileStart, EventMessageScope scope, Span<char> scratch)
 		{
 			if (isFileStart && length >= Utf8Preamble.Length
 				&& buffer.AsSpan(offset, Utf8Preamble.Length).SequenceEqual(Utf8Preamble))
@@ -466,16 +522,26 @@ namespace FileStorage.Core.Interfaces
 				return;
 
 			char[] rented = null;
-			Span<char> chars = length <= 256 ? stackalloc char[256] : (rented = ArrayPool<char>.Shared.Rent(length));
+			Span<char> chars = length <= scratch.Length ? scratch : (rented = ArrayPool<char>.Shared.Rent(length));
 			try
 			{
-				int written = Encoding.UTF8.GetChars(buffer.AsSpan(offset, length), chars);
-				// Для стандартной UTC-метки не нужен общий разбор даты с учётом культуры.
+				var bytes = buffer.AsSpan(offset, length);
+				bool canonical = TryTimestamp(bytes, out var utc);
+				// Самая частая запись: SHA-1, пустая папка, однозначный тип, размер.
+				// Остальные варианты проходят через общий совместимый разбор.
+				if (canonical && bytes.Length >= 74 && bytes[69] == ';' && bytes[70] == ';' &&
+					(uint)(bytes[71] - '0') <= 9 && bytes[72] == ';' &&
+					Utf8Parser.TryParse(bytes.Slice(73), out long size, out int used) && used == bytes.Length - 73 &&
+					Encoding.UTF8.GetChars(bytes.Slice(29, 40), chars) == 40 &&
+					CompactKey.TryParseId(chars.Slice(0, 40), out var key))
+				{
+					scope.AddRow(chars.Slice(0, 40), key, utc, size, (EventType)(bytes[71] - '0'), string.Empty);
+					return;
+				}
+				int written = Encoding.UTF8.GetChars(canonical ? bytes.Slice(29) : bytes, chars);
 				var line = chars.Slice(0, written);
-				if (length > 28 && buffer[offset + 27] == 'Z' && buffer[offset + 28] == ';' &&
-					Utf8Parser.TryParse(buffer.AsSpan(offset, 28), out DateTime utc, out int used, 'O') &&
-					used == 28 && utc.Kind == DateTimeKind.Utc)
-					ParseFields(line.Slice(29), utc, scope);
+				if (canonical)
+					ParseFields(line, utc, scope);
 				else
 					Parse(line, scope);
 			}
@@ -545,20 +611,24 @@ namespace FileStorage.Core.Interfaces
 			}, persisted: true);
 		}
 
-		private static void WriteLine(StreamWriter writer, EventMessage item)
+		internal static void WriteLine(StreamWriter writer, EventMessage item) =>
+			WriteRow(writer, Escape(item.Id), item.FolderId, item.Time, item.Type, item.Size);
+
+		internal static void WriteRow(StreamWriter writer, ReadOnlySpan<char> escapedId, string folder,
+			DateTime time, EventType type, long size)
 		{
 			Span<char> buffer = stackalloc char[40];
-			item.Time.TryFormat(buffer, out int n, "O", CultureInfo.InvariantCulture);
+			time.TryFormat(buffer, out int n, "O", CultureInfo.InvariantCulture);
 			writer.Write(buffer.Slice(0, n));
 			writer.Write(';');
-			writer.Write(Escape(item.Id));
+			writer.Write(escapedId);
 			writer.Write(';');
-			writer.Write(Escape(item.FolderId));
+			writer.Write(Escape(folder));
 			writer.Write(';');
-			((int)item.Type).TryFormat(buffer, out n, default, CultureInfo.InvariantCulture);
+			((int)type).TryFormat(buffer, out n, default, CultureInfo.InvariantCulture);
 			writer.Write(buffer.Slice(0, n));
 			writer.Write(';');
-			item.Size.TryFormat(buffer, out n, default, CultureInfo.InvariantCulture);
+			size.TryFormat(buffer, out n, default, CultureInfo.InvariantCulture);
 			writer.WriteLine(buffer.Slice(0, n));
 		}
 
@@ -595,15 +665,17 @@ namespace FileStorage.Core.Interfaces
 				}
 				try { Flush(); }
 				catch (Exception ex) { LogError(ex); }
+				SaveRange();
 				if (_scope == null)
 					return;
 				if (Environment.TickCount64 - _lastQuery >= IndexIdleMilliseconds)
 				{
+					SaveSnapshot();
 					_scope = null;
 					_files = null;
 					return;
 				}
-				try { Check(); }
+				try { Check(); SaveSnapshot(); }
 				catch (Exception ex) { LogError(ex); }
 			}
 		}
@@ -647,16 +719,17 @@ namespace FileStorage.Core.Interfaces
 			lock (_syncSave)
 			{
 				_newEvents.Clear();
+				_generation++;
 				_files = null;
 				_scope = null;
 			}
 		}
 
-		public bool IsExists(string id) => Index().LatestTime(id).HasValue;
+		public bool IsExists(string id) => Index().LatestEntry(id).HasValue;
 
-		public DateTime? GetDateById(string id) => Index().LatestTime(id);
+		public DateTime? GetDateById(string id) => Index().LatestEntry(id)?.Time;
 
-		internal DateTime? FolderDate(string id, string folder) => Index().LatestTime(id, folder);
+		internal DateTime? FolderDate(string id, string folder) => Index().LatestEntry(id, folder)?.Time;
 		internal HashSet<string> KnownFolders(string id) => Index().KnownFolders(id);
 
 		public void Refresh(DateTime time) => Index(time);

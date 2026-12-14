@@ -1,0 +1,11 @@
+scenario,count,ms,allocated_mib,peak_managed_delta_mib,read_ops,write_ops,write_bytes,other_ops
+file_restore,8192,90.68,5.05,5.07,0,153,622595,1382
+file_count,8192,0.44,0.00,0.02,0,0,0,0
+file_repeat,8192,91.27,4.72,4.76,11,0,0,1382
+file_ttl,8192,14.74,0.12,0.14,0,0,0,1254
+folder_restore,8192,52.20,5.30,5.35,0,171,696323,1224
+folder_count,8192,0.10,0.00,0.02,0,0,0,0
+folder_repeat,8192,69.25,5.26,5.30,12,0,0,1230
+folder_ttl,8192,34.38,0.12,0.14,0,0,0,1225
+journal_ttl,2000000,170.80,0.01,0.03,2322,0,0,45
+journal_reload,2000000,1633.56,168.83,160.72,2322,0,0,30

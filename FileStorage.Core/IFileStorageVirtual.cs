@@ -398,7 +398,7 @@ namespace FileStorage.Core
 				foreach (var root in _roots.Values.ToArray())
 				{
 					if (root.Path.StartsWith(directory, PathComparison) ||
-						(root.Files == null && directory.StartsWith(root.Path, PathComparison)))
+						((root.Files == null || root.Changes != null) && directory.StartsWith(root.Path, PathComparison)))
 						_roots.Remove(root.Path);
 					else
 						root.Files?.RemovePrefix(directory);

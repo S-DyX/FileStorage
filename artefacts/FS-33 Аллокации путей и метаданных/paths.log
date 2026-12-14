@@ -1,0 +1,27 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск обнаружения тестов; подождите...
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.5.4.1+b9eacec401 (64-bit .NET 6.0.36)
+[xUnit.net 00:00:00.13]   Discovering: FileStorage.Tests
+[xUnit.net 00:00:00.22]   Discovered:  FileStorage.Tests
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.5.4.1+b9eacec401 (64-bit .NET 6.0.36)
+[xUnit.net 00:00:00.15]   Starting:    FileStorage.Tests
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 3, elements: 6, id: "Abcdefg", relative: "A/b/c/def") [68 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 0, elements: 6, id: "abcdefg", relative: "abcdef") [16 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 3, elements: 2, id: "Abcdefg", relative: "") [20 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 1, elements: 6, id: "abcdefg", relative: "bcdefg") [21 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 1, elements: 6, id: "x", relative: "") [18 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 3, elements: 6, id: "abc", relative: "") [17 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 3, elements: 6, id: "Яé", relative: "") [18 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathPreservesDirectoryLayout(depth: 2, elements: 4, id: "Abcdef", relative: "A/b/cd") [23 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathLongAndEncodedKeysMatchIndex [7 ms]
+[xUnit.net 00:00:00.56]   Finished:    FileStorage.Tests
+  Пройден FileStorage.Tests.ResourceTests.StoragePathReadsCurrentLengthAndIndexesColdFiles(custom: False) [38 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathReadsCurrentLengthAndIndexesColdFiles(custom: True) [24 ms]
+  Пройден FileStorage.Tests.ResourceTests.StoragePathIndexedHitsAvoidManagedAllocations [33 ms]
+
+Тестовый запуск выполнен.
+Всего тестов: 12
+     Пройдено: 12
+ Общее время: 1,1210 Секунды

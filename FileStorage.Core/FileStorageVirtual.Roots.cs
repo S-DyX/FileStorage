@@ -15,7 +15,7 @@ namespace FileStorage.Core
 		{
 			internal readonly string Path;
 			internal CompactIndex<byte> Files;
-			// Только изменения во время первого обхода. После публикации словарь освобождается.
+			// Только изменения во время обхода. После публикации словарь освобождается.
 			internal Dictionary<string, bool> Changes;
 			internal Root(string path) => Path = path;
 		}
@@ -64,15 +64,19 @@ namespace FileStorage.Core
 			else files.Remove(path);
 		}
 
-		internal static IEnumerable<string> DataFiles(string root)
+		private static IEnumerable<string> DataFiles(string root) =>
+			StorageWalk.Files(root).Select(entry => entry.Path);
+
+		internal static void Refresh(IFileStorageVirtual files, string root, Action<DiskEntry> visit)
 		{
-			if (!Directory.Exists(root)) yield break;
-			var options = new EnumerationOptions
-			{
-				RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint
-			};
-			foreach (var file in Directory.EnumerateFiles(root, "*", options))
-				if (DataFile(root, file)) yield return file;
+			if (files is FileStorageVirtual index)
+				index.ReadRoot(root, 0, 0, null, visit);
+			else
+				foreach (var entry in StorageWalk.Files(root, metadata: true))
+				{
+					visit(entry);
+					files.Add(entry.Path);
+				}
 		}
 
 		internal static long Count(IFileStorageVirtual files, string root) =>
@@ -109,7 +113,7 @@ namespace FileStorage.Core
 			return paths;
 		}
 
-		private long ReadRoot(string directory, int start, int count, List<string> page)
+		private long ReadRoot(string directory, int start, int count, List<string> page, Action<DiskEntry> visit = null)
 		{
 			var path = Path.EndsInDirectorySeparator(directory) ? directory : directory + Path.DirectorySeparatorChar;
 			while (true)
@@ -124,26 +128,54 @@ namespace FileStorage.Core
 				// Один обход на корень. Запись и обращения к другим корням не ждут диск.
 				lock (root)
 				{
-					if (root.Files == null)
+					if (root.Files == null || visit != null)
 					{
+						bool warm = root.Files != null;
+						byte mark = warm ? (byte)1 : (byte)0;
+						var loaded = root.Files ?? new CompactIndex<byte>(0, paths: true);
 						lock (_sync) root.Changes = new Dictionary<string, bool>();
-						var loaded = new CompactIndex<byte>(0, paths: true);
 						try
 						{
-							foreach (var file in DataFiles(path)) loaded.GetOrAdd(file, out _);
+							foreach (var entry in StorageWalk.Files(path, metadata: visit != null))
+							{
+								if (visit == null)
+								{
+									loaded.GetOrAdd(entry.Path, out _);
+									continue;
+								}
+								using var guard = PathLocks.Logical.Enter(FileArchive.GetStoredName(entry.Path));
+								lock (_sync)
+								{
+									if (root.Changes.ContainsKey(entry.Path)) continue;
+									loaded.GetOrAdd(entry.Path, out _).Value = mark;
+								}
+								visit(entry);
+							}
 							lock (_sync)
 							{
 								if (!_roots.TryGetValue(path, out var current) || current != root) continue;
 								foreach (var change in root.Changes)
 								{
-									if (change.Value) loaded.GetOrAdd(change.Key, out _);
+									if (change.Value) loaded.GetOrAdd(change.Key, out _).Value = mark;
 									else loaded.Remove(change.Key);
 								}
-								_files.RemovePrefix(path);
+								// Метка в существующей записи заменяет второй индекс при повторном обходе.
+								if (warm)
+									for (int i = loaded.Count - 1; i >= 0; i--)
+										if (loaded[i].Value == 0) loaded.RemoveAt(i);
+								if (!warm) _files.RemovePrefix(path);
 								root.Files = loaded;
 							}
 						}
-						finally { lock (_sync) root.Changes = null; }
+						finally
+						{
+							lock (_sync)
+							{
+								if (warm)
+									for (int i = 0; i < loaded.Count; i++) loaded[i].Value = 0;
+								root.Changes = null;
+							}
+						}
 					}
 					lock (_sync)
 					{

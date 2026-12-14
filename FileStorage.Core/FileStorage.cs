@@ -128,11 +128,12 @@ namespace FileStorage.Core
 		public void ClearTtl(DateTime date)
 		{
 			_localLogger?.Info($"TTL Start:{date}");
-			_log.ClearExpired(date, folders: false, item =>
+			using var directories = new TtlDirectories();
+			_log.ClearExpiredItems(date, folders: false, item =>
 			{
-				Delete(item.Id);
+				DeleteCore(item.Id, directories);
 				_localLogger?.Info("TTL:" + item.Id);
-			}, DeleteExpiredFiles, 1);
+			}, (time, fresh) => DeleteExpiredFiles(time, id => fresh(id, null)), 1, _fileStorageVirtual is FileStorageVirtual);
 		}
 
 		public void Drop()
@@ -234,7 +235,9 @@ namespace FileStorage.Core
 		/// </summary>
 		/// <param name="id"></param>
 		/// <returns></returns>
-		public bool Delete(string id)
+		public bool Delete(string id) => DeleteCore(id, null);
+
+		private bool DeleteCore(string id, TtlDirectories directories)
 		{
 			var fileName = GetFullFileName(id);
 			var directory = Path.GetDirectoryName(fileName);
@@ -250,7 +253,10 @@ namespace FileStorage.Core
 			if (archived)
 				_fileStorageVirtual.Delete(archive);
 			if (!IsRootDirectory(directory))
-				FileStorageVirtual.TryRemoveEmptyDirectory(directory);
+			{
+				if (directories == null) FileStorageVirtual.TryRemoveEmptyDirectory(directory);
+				else directories.Add(directory);
+			}
 			_log.Write(new EventMessage()
 			{
 				Type = EventType.FileDelete,
@@ -418,19 +424,11 @@ namespace FileStorage.Core
 			// Файлы со свежими записями не трогаем: при повторном сохранении того же содержимого
 			// файл не перезаписывается и сохраняет старую дату на диске.
 			var logDirectory = GetLogDirectory();
-			var depthFileName = GetDepthFileName();
-			foreach (var file in Directory.EnumerateFiles(_rootDirectory, "*", SearchOption.AllDirectories))
+			foreach (var entry in StorageWalk.Files(_rootDirectory, expired: date))
 			{
-				if (string.Equals(file, depthFileName, PathComparison))
-					continue;
-				var fileInfo = new FileInfo(file);
-				if (fileInfo.Extension == ".log")
-					continue;
-				var lastChange = fileInfo.CreationTimeUtc > fileInfo.LastWriteTimeUtc ? fileInfo.CreationTimeUtc : fileInfo.LastWriteTimeUtc;
-				if (lastChange >= date)
-					continue;
+				var file = entry.Path;
 				var isStorageFile = !file.StartsWith(logDirectory, PathComparison) && !file.EndsWith(".tmp", PathComparison);
-				var id = FileArchive.GetStoredName(fileInfo.Name);
+				var id = FileArchive.GetStoredName(Path.GetFileName(file));
 				if (isStorageFile && hasFreshSave(id))
 					continue;
 				try
@@ -441,7 +439,7 @@ namespace FileStorage.Core
 						continue;
 					}
 					using var guard = PathLocks.Logical.Enter(FileArchive.GetStoredName(file));
-					fileInfo.Refresh();
+					var fileInfo = new FileInfo(file);
 					if (!fileInfo.Exists || fileInfo.LastWriteTimeUtc >= date || fileInfo.CreationTimeUtc >= date) continue;
 					var length = fileInfo.Length;
 					_fileStorageVirtual.Delete(file);
@@ -498,13 +496,7 @@ namespace FileStorage.Core
 		/// </summary>
 		public void RefreshLog()
 		{
-			using var batch = _log.BeginBatch();
-			foreach (var file in FileStorageVirtual.DataFiles(_rootDirectory))
-			{
-				AddFile(new FileInfo(file));
-				_fileStorageVirtual.Add(file);
-			}
-
+			_log.Restore(_fileStorageVirtual);
 		}
 
 		//public string GetLatestId()
@@ -534,28 +526,6 @@ namespace FileStorage.Core
 			return _log.GetDateById(id);
 		}
 
-
-		private void AddFile(FileInfo fileInfo)
-		{
-			_log.Write(new EventMessage()
-			{
-				Type = EventType.FileSave,
-				Id = FileArchive.GetStoredName(fileInfo.Name),
-				Time = fileInfo.CreationTimeUtc,
-				Size = GetStoredLength(fileInfo)
-			});
-		}
-
-		/// <summary>
-		/// Размер содержимого файла: у архива — размер распакованного файла
-		/// </summary>
-		private static long GetStoredLength(FileInfo fileInfo)
-		{
-			if (!fileInfo.Name.EndsWith(FileArchive.Extension, StringComparison.OrdinalIgnoreCase))
-				return fileInfo.Length;
-			var length = FileArchive.GetLength(fileInfo.FullName);
-			return length >= 0 ? length : fileInfo.Length;
-		}
 
 		/// <summary>
 		/// <see cref="IFileStorage{TValue}.GetFullFileName(string)"/>

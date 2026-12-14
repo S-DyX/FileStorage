@@ -2,8 +2,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Text;
 using FileStorage.Core.Interfaces;
+using FileStorage.Core.Helpers;
 
 namespace FileStorage.Core.Entities
 {
@@ -12,9 +14,17 @@ namespace FileStorage.Core.Entities
 	/// Все обращения к словарю месяцев идут под одной блокировкой: класс используется из нескольких потоков
 	/// (запись событий, таймеры Flush/Check, параллельный ClearTtl, чтение журнала).
 	/// </summary>
-	public sealed class EventMessageScope
+	public sealed partial class EventMessageScope
 	{
 		private readonly object _sync = new object();
+
+		// Только при построении нового, ещё не опубликованного индекса.
+		internal bool Loading { get; set; }
+		private EventMessageGroup _loadGroup;
+		internal int EstimatedRows;
+		private bool _reserved;
+		private DateTime _nextMonth;
+		private readonly DateTime _created = DateTime.UtcNow;
 
 		private readonly Dictionary<DateTime, EventMessageGroup> _group;
 
@@ -54,9 +64,19 @@ namespace FileStorage.Core.Entities
 			}
 		}
 
+		// Нижняя граница по событиям, без дат файлов журнала и диапазонов запросов.
+		internal DateTime EarliestEvent { get; private set; } = DateTime.MaxValue;
+
+		private void TrackEvent(DateTime time)
+		{
+			if (time < EarliestEvent) EarliestEvent = time;
+			SetMinMaxInternal(time);
+		}
+
 		private void SetMinMaxInternal(DateTime dateTime)
 		{
-			if (dateTime > DateTime.UtcNow)
+			if (dateTime >= _min && dateTime <= _max) return;
+			if (dateTime > _created && dateTime > DateTime.UtcNow)
 				return;
 			if (_min > dateTime)
 				_min = dateTime;
@@ -70,6 +90,8 @@ namespace FileStorage.Core.Entities
 			if (!_group.TryGetValue(dateTime, out eventMessageGroup))
 			{
 				eventMessageGroup = new EventMessageGroup(dateTime, capacity);
+				if (Loading) eventMessageGroup.StartLoading();
+				_recovery?.Supply(eventMessageGroup);
 				_group.Add(dateTime, eventMessageGroup);
 			}
 			return eventMessageGroup;
@@ -90,10 +112,32 @@ namespace FileStorage.Core.Entities
 
 		internal void AddRow(ReadOnlySpan<char> id, CompactKey key, DateTime time, long size, EventType type, string folder)
 		{
+			if (Loading)
+			{
+				folder = InternFolderId(folder);
+				TrackEvent(time);
+				if (_loadGroup == null || time < _loadGroup.Date || time >= _nextMonth)
+				{
+					var month = GetDateTime(time);
+					_loadGroup = GetOrCreateGroup(month, 4);
+					_nextMonth = month.Year == 9999 && month.Month == 12 ? DateTime.MaxValue : month.AddMonths(1);
+				}
+				// Только для первого крупного месяца и только при достаточном числе
+				// уникальных записей. Размер массива ключей по-прежнему растёт постранично.
+				if (!_reserved && EstimatedRows > 65536 && _loadGroup.LoadCount == 65536)
+				{
+					_loadGroup.ReserveForLoad(EstimatedRows);
+					_reserved = true;
+				}
+				_loadGroup.LoadRow(id, key, time, size, type, folder);
+				_last = null;
+				_lastRow = (key, time, size, type, folder);
+				return;
+			}
 			lock (_sync)
 			{
 				folder = InternFolderId(folder);
-				SetMinMaxInternal(time);
+				TrackEvent(time);
 				GetOrCreateGroup(GetDateTime(time), 4).AddRow(id, key, time, size, type, folder);
 				_last = null;
 				_lastRow = (key, time, size, type, folder);
@@ -115,7 +159,7 @@ namespace FileStorage.Core.Entities
 			lock (_sync)
 			{
 				message.FolderId = InternFolderId(message.FolderId);
-				SetMinMaxInternal(message.Time);
+				TrackEvent(message.Time);
 				GetOrCreateGroup(GetDateTime(message.Time), 4).Add(message, persisted);
 				_last = message;
 			}
@@ -137,7 +181,7 @@ namespace FileStorage.Core.Entities
 					foreach (var message in g)
 					{
 						message.FolderId = InternFolderId(message.FolderId);
-						SetMinMaxInternal(message.Time);
+						TrackEvent(message.Time);
 						eventMessageGroup.Add(message);
 						_last = message;
 					}
@@ -187,14 +231,30 @@ namespace FileStorage.Core.Entities
 		}
 
 		// Только для отсоединённого индекса: после начала очистки запись идёт в новый индекс.
-		internal IEnumerable<EventMessage> CleanupRows(DateTime cutoff, bool fresh)
+		internal void WriteFresh(StreamWriter writer, DateTime cutoff)
+		{
+			var month = GetDateTime(cutoff);
+			foreach (var pair in _group)
+				if (pair.Key >= month) pair.Value.WriteFresh(writer, cutoff);
+		}
+
+		internal bool ManyExpired(DateTime cutoff)
+		{
+			int remaining = TtlFileFilter.Threshold;
+			var month = GetDateTime(cutoff);
+			foreach (var pair in _group)
+				if (pair.Key <= month && pair.Value.CountExpired(cutoff, ref remaining)) return true;
+			return false;
+		}
+
+		internal IEnumerable<EventMessage> CleanupRows(DateTime cutoff, bool fresh, TtlFileFilter filter = null, bool candidatesOnly = false)
 		{
 			var month = GetDateTime(cutoff);
 			foreach (var pair in _group)
 			{
 				if (fresh ? pair.Key < month : pair.Key > month)
 					continue;
-				foreach (var item in pair.Value.CleanupRows(cutoff, fresh))
+				foreach (var item in pair.Value.CleanupRows(cutoff, fresh, filter, candidatesOnly))
 					yield return item;
 			}
 		}
@@ -239,15 +299,15 @@ namespace FileStorage.Core.Entities
 			}
 		}
 
-		internal DateTime? LatestTime(string id, string folder = null)
+		internal (DateTime Time, long Size, EventType Type)? LatestEntry(string id, string folder = null)
 		{
 			lock (_sync)
 			{
-				DateTime? latest = null;
+				(DateTime Time, long Size, EventType Type)? latest = null;
 				foreach (var group in _group.Values)
 				{
-					var timestamp = group.LatestTime(id, folder);
-					if (timestamp.HasValue && (!latest.HasValue || timestamp.Value > latest.Value))
+					var timestamp = group.LatestEntry(id, folder);
+					if (timestamp.HasValue && (!latest.HasValue || timestamp.Value.Time > latest.Value.Time))
 						latest = timestamp;
 				}
 				return latest;
@@ -294,7 +354,7 @@ namespace FileStorage.Core.Entities
 	/// События одного месяца. Хранится последнее событие по каждой паре «папка + id файла»:
 	/// при переносе между папками удаление из старой папки и сохранение в новой не перекрывают друг друга.
 	/// </summary>
-	public sealed class EventMessageGroup : IEnumerable<EventMessage>
+	public sealed partial class EventMessageGroup : IEnumerable<EventMessage>
 	{
 		private readonly object _sync = new object();
 		private readonly CompactIndex<EventValue> _events;
@@ -306,25 +366,36 @@ namespace FileStorage.Core.Entities
 		// на общую строку папки. До Flush сохраняем исходный объект для Rewrite.
 		private struct EventValue
 		{
-			internal DateTime Time;
-			internal long Size;
-			internal EventType Type;
+			private readonly DateTime Time;
+			private readonly long _sizeAndType;
 			internal object Detail;
 
-			internal EventValue(EventMessage item, bool persisted)
+			// Три старших бита хранят тип. Нестандартные значения остаются
+			// представимыми без усечения и без изменения формата журнала.
+			private const long SizeMask = (1L << 61) - 1;
+			private sealed record Extended(long Size, EventType Type, string Folder);
+			internal long Size => Detail is EventMessage item ? item.Size : Detail is Extended ext ? ext.Size : _sizeAndType & SizeMask;
+			internal EventType Type => Detail is EventMessage item ? item.Type : Detail is Extended ext ? ext.Type : (EventType)((ulong)_sizeAndType >> 61);
+
+			internal EventValue(DateTime time, long size, EventType type, string folder)
 			{
-				Time = item.Time;
-				Size = item.Size;
-				Type = item.Type;
-				Detail = persisted ? (object)item.FolderId : item;
+				Time = time;
+				_sizeAndType = size | ((long)type << 61);
+				Detail = (ulong)size <= SizeMask && (uint)type <= 7 ? folder : new Extended(size, type, folder);
 			}
 
-			internal string Folder => Detail is EventMessage item ? item.FolderId : (string)Detail;
+			internal EventValue(EventMessage item, bool persisted)
+				: this(item.Time, item.Size, item.Type, item.FolderId)
+			{
+				if (!persisted) Detail = item;
+			}
+
+			internal string Folder => Detail is EventMessage item ? item.FolderId : Detail is Extended ext ? ext.Folder : (string)Detail;
 			internal DateTime Timestamp => Detail is EventMessage item ? item.Time : Time;
 
 			internal EventMessage Read(in CompactKey key) => Detail as EventMessage ?? new EventMessage
 			{
-				Id = key.ToString(), FolderId = (string)Detail, Time = Time, Type = Type, Size = Size
+				Id = key.ToString(), FolderId = Folder, Time = Time, Type = Type, Size = Size
 			};
 		}
 
@@ -340,17 +411,31 @@ namespace FileStorage.Core.Entities
 
 		internal void AddRow(ReadOnlySpan<char> id, CompactKey key, DateTime time, long size, EventType type, string folder)
 		{
-			lock (_sync)
+			lock (_sync) LoadRow(id, key, time, size, type, folder);
+		}
+
+		internal int LoadCount => _events.Count;
+		internal void ReserveForLoad(int count) => _events.ReserveForLoad(count);
+
+		internal void LoadRow(ReadOnlySpan<char> id, CompactKey key, DateTime time, long size, EventType type, string folder)
+		{
+			if (_snapshotCount != 0) Preserve(id);
+			ref var entry = ref _events.GetOrAddId(id, key, out bool added);
+			var value = new EventValue(time, size, type, folder);
+			if (added)
 			{
-				ref var entry = ref _events.GetOrAddId(id, key, out bool added);
-				Store(ref entry, added, new EventValue { Detail = folder, Time = time, Size = size, Type = type });
+				entry.Value = value;
+				_sorted = null;
+				_version++;
 			}
+			else Store(ref entry, false, value);
 		}
 
 		internal void Add(EventMessage item, bool persisted)
 		{
 			lock (_sync)
 			{
+				if (_snapshotCount != 0) Preserve(item.Id);
 				ref var entry = ref _events.GetOrAdd(item.Id, out bool added);
 				Store(ref entry, added, new EventValue(item, persisted));
 			}
@@ -438,18 +523,53 @@ namespace FileStorage.Core.Entities
 			}
 		}
 
-		internal IEnumerable<EventMessage> CleanupRows(DateTime cutoff, bool fresh)
+		internal bool CountExpired(DateTime cutoff, ref int remaining)
+		{
+			for (int i = 0; i < _events.Count; i++)
+			{
+				ref var value = ref _events[i].Value;
+				if (value.Detail is not Dictionary<string, EventMessage> && value.Timestamp <= cutoff &&
+					value.Type == EventType.FileSave && --remaining == 0) return true;
+			}
+			return false;
+		}
+
+		internal void WriteFresh(StreamWriter writer, DateTime cutoff)
+		{
+			Span<char> id = stackalloc char[40];
+			for (int i = 0; i < _events.Count; i++)
+			{
+				ref var entry = ref _events[i];
+				ref var value = ref entry.Value;
+				if (value.Detail is Dictionary<string, EventMessage> folders)
+				{
+					foreach (var item in folders.Values)
+						if (item.Time > cutoff) FileStorageLog.WriteLine(writer, item);
+				}
+				else if (value.Timestamp > cutoff)
+				{
+					if (entry.Key.TryWriteId(id))
+						FileStorageLog.WriteRow(writer, id, value.Folder, value.Timestamp, value.Type, value.Size);
+					else
+						FileStorageLog.WriteLine(writer, value.Read(entry.Key));
+				}
+			}
+		}
+
+		internal IEnumerable<EventMessage> CleanupRows(DateTime cutoff, bool fresh, TtlFileFilter filter = null, bool candidatesOnly = false)
 		{
 			for (int i = 0; i < _events.Count; i++)
 			{
 				var entry = _events[i];
+				if (filter != null && !filter.MayExist(entry.Key)) continue;
 				if (entry.Value.Detail is Dictionary<string, EventMessage> folders)
 				{
 					foreach (var item in folders.Values)
 						if ((item.Time > cutoff) == fresh)
 							yield return item;
 				}
-				else if ((entry.Value.Timestamp > cutoff) == fresh)
+				else if ((entry.Value.Timestamp > cutoff) == fresh &&
+					(!candidatesOnly || entry.Value.Type is not (EventType.FileDelete or EventType.FileMoveDelete or EventType.Unknown)))
 					yield return entry.Value.Read(entry.Key);
 			}
 		}
@@ -508,7 +628,7 @@ namespace FileStorage.Core.Entities
 			return latest;
 		}
 
-		internal DateTime? LatestTime(string id, string folder = null)
+		internal (DateTime Time, long Size, EventType Type)? LatestEntry(string id, string folder = null)
 		{
 			lock (_sync)
 			{
@@ -517,9 +637,12 @@ namespace FileStorage.Core.Entities
 					return null;
 				ref var value = ref _events[index].Value;
 				if (value.Detail is Dictionary<string, EventMessage> folders)
-					return folder == null ? Latest(folders).Time :
-						folders.TryGetValue(folder, out var item) ? item.Time : null;
-				return folder == null || folder == (value.Folder ?? string.Empty) ? value.Timestamp : null;
+				{
+					var item = folder == null ? Latest(folders) : folders.GetValueOrDefault(folder);
+					return item == null ? null : (item.Time, item.Size, item.Type);
+				}
+				return folder == null || folder == (value.Folder ?? string.Empty)
+					? (value.Timestamp, value.Size, value.Type) : null;
 			}
 		}
 
