@@ -34,6 +34,7 @@ namespace FileStorage.Api.Host.Services
             {
                 Reserve(state, length);
                 UploadHeader? header;
+                using (UploadMetrics.Measure(UploadMetrics.Stage))
                 await using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write,
                     FileShare.None, 1, FileOptions.Asynchronous | FileOptions.SequentialScan))
                 {
@@ -43,9 +44,12 @@ namespace FileStorage.Api.Host.Services
                 if (!header.HasValue) return new UnprocessableEntityResult();
 
                 var gate = PublicationGate(id);
+                var waiting = UploadMetrics.Measure(UploadMetrics.Gate);
                 await gate.WaitAsync(token);
                 try
                 {
+                    waiting.Dispose();
+                    using var publishing = UploadMetrics.Measure(UploadMetrics.Publish);
                     bool archive = false;
                     await publish(part, session, bytes => { Reserve(state, bytes); archive = true; }, header.Value, token);
                     touched = archive;
@@ -76,26 +80,29 @@ namespace FileStorage.Api.Host.Services
                     for (int filled = 0; filled < count;)
                     {
                         timeout.CancelAfter(TimeSpan.FromSeconds(_idle));
+                        using var reading = UploadMetrics.Measure(UploadMetrics.Read);
                         int n = await body.ReadAsync(chunk.Slice(filled), timeout.Token);
                         if (n == 0) throw new EndOfStreamException();
                         filled += n;
                     }
                     header ??= new UploadHeader(BitConverter.ToUInt64(chunk.Span),
                         Core.Helpers.FileSignatureDetector.PrefixExtension(chunk.Span, false));
-                    sha.AppendData(chunk.Span);
+                    using (UploadMetrics.Measure(UploadMetrics.Hash)) sha.AppendData(chunk.Span);
                     // Alternate halves so hashing and reading overlap the previous write.
                     var previous = pending;
                     pending = default;
+                    using var writing = UploadMetrics.Measure(UploadMetrics.WriteWait);
                     await previous;
                     pending = output.WriteAsync(chunk, token);
                     remaining -= count;
                     start = block - start;
                 }
+                using var hashing = UploadMetrics.Measure(UploadMetrics.Hash);
                 return Convert.ToHexString(sha.GetHashAndReset()) == hash ? header : null;
             }
             finally
             {
-                try { await pending; }
+                try { using (UploadMetrics.Measure(UploadMetrics.WriteWait)) await pending; }
                 finally { ArrayPool<byte>.Shared.Return(buffer); }
             }
         }

@@ -138,6 +138,7 @@ namespace FileStorage.Core
 		/// <param name="to">file name</param>
 		public void Move(string @from, string to)
 		{
+			var move = PublicationMetrics.Start(PublicationMetrics.Move);
 			try { File.Move(@from, to, true); }
 			catch (DirectoryNotFoundException) when (File.Exists(@from) && !Directory.Exists(Path.GetDirectoryName(to)))
 			{
@@ -145,12 +146,16 @@ namespace FileStorage.Core
 				Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(to)));
 				File.Move(@from, to, true);
 			}
+			var moved = move == 0 ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+			var index = PublicationMetrics.Start(PublicationMetrics.Index);
 			// После Move старое имя уже свободно и может принадлежать новой загрузке.
 			lock (_sync)
 			{
 				_files.Remove(GetKey(@from));
 				_files.GetOrAdd(GetKey(to), out _);
 			}
+			PublicationMetrics.Record(PublicationMetrics.Index, index);
+			PublicationMetrics.Record(PublicationMetrics.Move, move, moved);
 		}
 
 		/// <summary>

@@ -14,3 +14,10 @@ foreach ($label in 'old1','new1','new2','old2','limit4'){
     Write-Output $label
     Get-Content "$label.csv" -Tail 2
 }
+foreach ($label in 'old1','new1','new2','old2'){
+    $app = if ($label -like 'old*') { 'bin/reference/Mixed.dll' } else { 'bin/Release/net6.0/Mixed.dll' }
+    dotnet $app --memory > "probe-$label.csv"
+    if($LASTEXITCODE){throw $label}
+    Write-Output $label
+    Get-Content "probe-$label.csv" -Tail 3
+}

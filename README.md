@@ -291,6 +291,15 @@ verifies SHA-256 and publishes the file. Temporary disk quotas apply. The caller
 still holds the entire array. Check reverse proxy size and timeout limits.
 Use a stream for resumable uploads.
 
+Below 1 MiB the server verifies the exact request length in a pooled buffer.
+If no prior block exists, it compares the bytes with the target before writing.
+Set `FILESTORAGE_HttpUploadArrayParallel` to limit concurrent binary array uploads
+(1–4, default 4). This covers body reads through publication on both binary routes.
+The `FileStorage.Http.Upload` meter reports durations in milliseconds for
+`queue`, `read`, `sha256`, `publication_wait`, `small_save`, `large_stage`,
+`write_wait` and `large_publish`. Reads, hashing and write waits overlap
+with large-file staging. Buffered stream blocks also contribute to read and hash metrics.
+
 ```csharp
 var session = Guid.NewGuid().ToString("N");
 await httpFiles.SaveBytesAsync(internalId, "reports", input, session, token);

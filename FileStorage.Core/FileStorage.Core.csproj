@@ -5,7 +5,7 @@
     <LangVersion>latest</LangVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>Stanislav Batyrgareev</Authors>
-    <Version>10.0.30</Version>
+    <Version>10.0.31</Version>
     <AssemblyVersion></AssemblyVersion>
     <Description>FileStorage.Core is Hierarchical file storage</Description>
     <Copyright>Stanislav Batyrgareev</Copyright>

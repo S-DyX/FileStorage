@@ -1,6 +1,7 @@
 using FileStorage.Core;
 using FileStorage.Contracts.Rest.Impl.FileStorage;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Xunit;
@@ -13,12 +14,42 @@ public partial class ResourceTests
     {
         private readonly FileStorageVirtual _storage = new();
         public readonly List<string> Sources = new();
+        public volatile bool FailMove;
 
         protected override object Invoke(System.Reflection.MethodInfo method, object[] args)
         {
-            if (method.Name == nameof(IFileStorageVirtual.Move)) Sources.Add((string)args[0]);
+            if (method.Name == nameof(IFileStorageVirtual.Move))
+            {
+                Sources.Add((string)args[0]);
+                if (FailMove) throw new IOException("Simulated publication failure");
+            }
             return method.Invoke(_storage, args);
         }
+    }
+
+    [Fact]
+    public Task BinaryArrayRestoresPrefixOnPublicationFailure()
+    {
+        var storage = System.Reflection.DispatchProxy.Create<IFileStorageVirtual, ObservedStorage>();
+        var observer = (ObservedStorage)storage;
+        return WithHttp(async endpoint =>
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(endpoint.Host + "/api/v1/filestorage/") };
+            var id = new string('b', 40);
+            using var start = await http.PostAsJsonAsync("savebytes", new
+            {
+                Id = id, Bytes = new byte[] { 1, 2 }, SessionId = "retry", Close = false
+            });
+            start.EnsureSuccessStatusCode();
+            var client = new FileStorageRestService(endpoint);
+            void Finish() => client.SaveBytes(id, new byte[] { 3, 4 }, null, "retry");
+            observer.FailMove = true;
+            Assert.Throws<HttpRequestException>(Finish);
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(Assert.Single(observer.Sources)));
+            observer.FailMove = false;
+            Finish();
+            Assert.Equal(new byte[] { 1, 2, 3, 4 }, client.GetBytes(id, 0, 10, null));
+        }, storage: storage);
     }
 
     [Fact]

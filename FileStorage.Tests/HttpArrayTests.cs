@@ -126,6 +126,28 @@ public partial class ResourceTests
         await SaveAndVerify();
     });
 
+    [Theory]
+    [InlineData(false, 65537)]
+    [InlineData(true, 1048575)]
+    public Task BinaryArrayUsesOnlyVerifiedBytes(bool folder, int size) => WithHttp(endpoint =>
+    {
+        var files = new FileStorageRestService(endpoint);
+        var folders = new FolderStorageRestService(endpoint);
+        var id = new string('b', 40);
+        var data = new byte[size];
+        new Random(21).NextBytes(data);
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == 2) data[^1] ^= 1;
+            if (folder) folders.Write("dir", id, "dirs", data, null);
+            else files.SaveBytes(id, data, "docs", null);
+            var result = folder ? folders.Read("dir", id, 0, size + 1, "dirs") :
+                files.GetBytes(id, 0, size + 1, "docs");
+            Assert.True(data.AsSpan().SequenceEqual(result));
+        }
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task BinaryArrayCanFinishOldSessionAndReplaceSameId() => WithHttp(async endpoint =>
     {

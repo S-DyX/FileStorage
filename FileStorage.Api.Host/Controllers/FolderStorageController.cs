@@ -153,7 +153,8 @@ namespace FileStorage.Api.Host.Controllers
 			string route = Request.Path.Value.TrimEnd('/');
 			bool large = route.EndsWith("/save-binary-large", StringComparison.OrdinalIgnoreCase);
 			if (large || route.EndsWith("/save-binary", StringComparison.OrdinalIgnoreCase))
-				return sessions.ReceiveArray(Request, factory.Settings, large, name, folder, id, SaveBytes,
+				return sessions.ReceiveArray(Request, factory.Settings, large, name, folder, id,
+					(block, token) => ((Core.FolderStorage)factory.Create(name)).SaveTcpBlockAsync(block, token),
 					(source, session, reserve, header, token) =>
 						((Core.FolderStorage)factory.Create(name)).PublishArrayAsync(source,
 							new FolderStorageInfo { FolderId = folder, FileId = id, StorageName = name }, session, reserve, header, token));

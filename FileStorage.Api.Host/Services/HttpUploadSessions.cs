@@ -36,7 +36,7 @@ namespace FileStorage.Api.Host.Services
         private readonly Timer _sweep;
         private int _busy, _pending;
         // Serialize publication for the same file without queuing unrelated uploads behind it.
-        private readonly SemaphoreSlim[] _publish = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+        private readonly SemaphoreSlim[] _publish = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
         private readonly SemaphoreSlim _smallWrites = new(Limit("SmallParallel", 2, 512));
         private long _reserved;
         private bool _disposed;
@@ -73,13 +73,13 @@ namespace FileStorage.Api.Host.Services
             value != "." && value != ".." && value.IndexOfAny(new[] { '/', '\\', ':', '\0' }) < 0;
 
         // Keep the original append/close semantics. Limit memory held by concurrent request bodies.
-        private readonly SemaphoreSlim _arrays = new(4, 4);
+        private readonly SemaphoreSlim _arrays = new(Limit("ArrayParallel", 4, 4));
 
         private SemaphoreSlim PublicationGate(string id) =>
             _publish[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(id) % _publish.Length];
 
         internal async Task<IActionResult> ReceiveArray(HttpRequest request, IFileStorageSettings settings, bool large, string storage, string folder, string id,
-            Func<Core.Entities.SaveBytesRequest, IActionResult> save,
+            Func<Core.Contracts.SaveFileRequest, CancellationToken, ValueTask> save,
             Func<string, string, Action<long>, UploadHeader, CancellationToken, Task> publish)
         {
             string hash = request.Headers["X-File-SHA256"];
@@ -98,25 +98,36 @@ namespace FileStorage.Api.Host.Services
             }
 
             var token = request.HttpContext.RequestAborted;
+            var queued = UploadMetrics.Measure(UploadMetrics.Queue);
             await _arrays.WaitAsync(token);
             try
             {
+                queued.Dispose();
                 if (length >= MiB)
                     return await StageArray(request, settings, id, session, hash, length, publish, token);
 
-                var bytes = GC.AllocateUninitializedArray<byte>((int)length);
-                if (!await ReadSmall(request.Body, bytes, bytes.Length, hash, token))
-                    return new UnprocessableEntityResult();
-                var gate = PublicationGate(id);
-                await gate.WaitAsync(token);
+                var bytes = ArrayPool<byte>.Shared.Rent((int)length);
                 try
                 {
-                    return save(new Core.Entities.SaveBytesRequest
+                    if (!await ReadSmall(request.Body, bytes, (int)length, hash, token))
+                        return new UnprocessableEntityResult();
+                    var gate = PublicationGate(id);
+                    var waiting = UploadMetrics.Measure(UploadMetrics.Gate);
+                    await gate.WaitAsync(token);
+                    try
                     {
-                        Id = id, FolderId = folder, SessionId = session, Close = true, Bytes = bytes
-                    });
+                        waiting.Dispose();
+                        using var saving = UploadMetrics.Measure(UploadMetrics.Save);
+                        await save(new Core.Contracts.SaveFileRequest
+                        {
+                            Id = id, FolderId = folder, SessionId = session, Close = true,
+                            Bytes = bytes, BufferCount = (int)length
+                        }, token);
+                        return new OkResult();
+                    }
+                    finally { gate.Release(); }
                 }
-                finally { gate.Release(); }
+                finally { ArrayPool<byte>.Shared.Return(bytes); }
             }
             catch (EndOfStreamException) { return new BadRequestResult(); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -310,10 +321,12 @@ namespace FileStorage.Api.Host.Services
             while (filled < length)
             {
                 timeout.CancelAfter(TimeSpan.FromSeconds(_idle));
+                using var reading = UploadMetrics.Measure(UploadMetrics.Read);
                 int n = await input.ReadAsync(buffer.AsMemory(filled, length - filled), timeout.Token);
                 if (n == 0) throw new EndOfStreamException();
                 filled += n;
             }
+            using var hashing = UploadMetrics.Measure(UploadMetrics.Hash);
             return Convert.ToHexString(SHA256.HashData(buffer.AsSpan(0, length))) == hash;
         }
 

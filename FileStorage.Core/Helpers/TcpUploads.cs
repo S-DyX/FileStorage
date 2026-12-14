@@ -101,16 +101,19 @@ namespace FileStorage.Core.Helpers
 				}
 				catch
 				{
-					if (File.Exists(path))
-					{
-						using var rollback = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
-						rollback.SetLength(original);
-					}
+					RestorePrefix(path, original);
 					throw;
 				}
 				finally { FileArchive.TryDelete(path + FileArchive.Extension + ".tmp"); }
 			}
 			finally { gate.Release(); }
+		}
+
+		private static void RestorePrefix(string path, long original)
+		{
+			if (!File.Exists(path)) return;
+			using var rollback = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+			rollback.SetLength(original);
 		}
 
 		private static async ValueTask AppendCore(string target, string temporary, SaveFileRequest request, IFileStorageVirtual files,
@@ -141,7 +144,10 @@ namespace FileStorage.Core.Helpers
 				}
 
 				// Не присваиваем существовавший до соединения временный файл.
-				bool create = session != null && !pending && !File.Exists(path);
+				// HTTP supplies the entire final block without a TCP owner.
+				bool buffered = asyncIO && session == null && request.Close;
+				bool create = (session != null || buffered) && !pending && !File.Exists(path);
+				long original = 0;
 				bool opened = false;
 				try
 				{
@@ -161,6 +167,7 @@ namespace FileStorage.Core.Helpers
 							files.AddDirectory(Path.GetDirectoryName(path), true);
 						header = new UploadHeader(bytes.Length >= 8 ? BitConverter.ToUInt64(bytes.Span) : null,
 							FileSignatureDetector.PrefixExtension(bytes.Span, request.Close), request.Close);
+						if (buffered) header = header with { StagedBytes = bytes };
 					}
 					if (create && !request.Close && bytes.Length >= 64 * 1024 &&
 						session._writer == null && WriterSlots.Wait(0))
@@ -190,6 +197,7 @@ namespace FileStorage.Core.Helpers
 					else if (asyncIO)
 					{
 						await using var output = await OpenAsync(path, create, token).ConfigureAwait(false);
+						original = output.Position;
 						opened = true;
 						await output.WriteAsync(bytes, token).ConfigureAwait(false);
 						length = output.Position;
@@ -219,7 +227,12 @@ namespace FileStorage.Core.Helpers
 					{
 						session?.Forget(path);
 						if (reuse) session.CloseWriter();
-						if (session == null || create || part.Created)
+						if (buffered && !create)
+						{
+							// Preserve the prefix from a previous savebytes request for retry.
+							RestorePrefix(path, original);
+						}
+						else if (session == null || create || part.Created)
 							files.Delete(temporary);
 					}
 					throw;

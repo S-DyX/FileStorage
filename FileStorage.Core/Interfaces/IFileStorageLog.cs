@@ -196,6 +196,7 @@ namespace FileStorage.Core.Interfaces
 
 		public void Write(EventType type, string fileId, long size, string folderId)
 		{
+			var started = PublicationMetrics.Start(PublicationMetrics.Journal);
 			var dateTime = DateTime.UtcNow;
 			Write(new EventMessage()
 			{
@@ -205,6 +206,7 @@ namespace FileStorage.Core.Interfaces
 				Type = type,
 				Size = size
 			});
+			PublicationMetrics.Record(PublicationMetrics.Journal, started);
 		}
 		public void Rewrite(List<EventMessage> eventMessages, DateTime time)
 		{
@@ -315,6 +317,7 @@ namespace FileStorage.Core.Interfaces
 
 		private void Save(List<EventMessage> items, DateTime date, bool trackAppend = false)
 		{
+			var started = PublicationMetrics.Start(PublicationMetrics.Flush);
 			var fileName = GetFileName(date);
 			Directory.CreateDirectory(Path.GetDirectoryName(fileName));
 			long start, end;
@@ -328,6 +331,8 @@ namespace FileStorage.Core.Interfaces
 				}
 				end = stream.Position;
 			}
+
+			PublicationMetrics.Record(PublicationMetrics.Flush, started);
 
 			if (!trackAppend || _scope == null)
 				return;

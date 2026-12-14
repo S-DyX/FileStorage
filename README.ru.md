@@ -298,6 +298,16 @@ await httpFolders.ReadAsync("document-42", "scan.pdf", "attachments", scanOutput
 массив в памяти. Учитывайте ограничения размера и времени запроса на прокси.
 Для возобновляемых загрузок используйте поток.
 
+Для массивов меньше 1 МиБ сервер берёт буфер из пула и проверяет только байты
+запроса. Если предыдущих блоков нет, сервер сравнивает данные с файлом до записи.
+Параметр `FILESTORAGE_HttpUploadArrayParallel` ограничивает число одновременных
+загрузок массивов на обоих бинарных маршрутах от чтения тела до публикации
+(1–4, по умолчанию 4).
+Счётчик `FileStorage.Http.Upload` измеряет в миллисекундах этапы `queue`, `read`,
+`sha256`, `publication_wait`, `small_save`, `large_stage`, `write_wait` и `large_publish`.
+Время подготовки большого файла включает чтение, хеширование и ожидание записи.
+В метрики чтения и хеширования также попадают буферизованные блоки потоковых загрузок.
+
 ```csharp
 var session = Guid.NewGuid().ToString("N");
 await httpFiles.SaveBytesAsync(internalId, "reports", input, session, token);
