@@ -1,0 +1,2 @@
+filter=FileStorage.Api.Host.Services.ReloadableHostFilter
+filter=Microsoft.AspNetCore.ForwardedHeadersStartupFilter

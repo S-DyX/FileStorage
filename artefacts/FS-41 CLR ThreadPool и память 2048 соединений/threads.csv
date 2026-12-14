@@ -1,0 +1,7 @@
+"series","process","pid","clr_thread_created","worker_starts","worker_stops","matched","adjustments","live_os_threads_end","exited_thread_handles_end"
+"before","server","44304","141","44","42","42","802","45","65"
+"before","client","11248","156","61","58","58","5515","44","60"
+"after","server","12200","152","51","35","35","966","60","50"
+"after","client","9488","169","68","62","62","10766","49","68"
+"final","server","49716","133","44","42","42","751","21","59"
+"final","client","40200","149","57","54","54","8135","44","63"

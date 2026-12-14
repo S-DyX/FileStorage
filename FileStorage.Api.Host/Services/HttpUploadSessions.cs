@@ -35,6 +35,8 @@ namespace FileStorage.Api.Host.Services
         private sealed class QuotaExceeded : Exception { }
         private readonly Dictionary<string, Session> _sessions = new();
         private readonly Timer _sweep;
+        private readonly TimeSpan _sweepPeriod;
+        private bool _sweepScheduled;
         private int _busy, _pending;
         // Serialize publication for the same file without queuing unrelated uploads behind it.
         private readonly SemaphoreSlim[] _publish = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
@@ -56,8 +58,22 @@ namespace FileStorage.Api.Host.Services
 
         public HttpUploadSessions()
         {
-            var period = TimeSpan.FromSeconds(Math.Min(60, Math.Max(1, _ttl.TotalSeconds / 4)));
-            _sweep = new Timer(_ => Sweep(), null, period, period);
+            _sweepPeriod = TimeSpan.FromSeconds(Math.Min(60, Math.Max(1, _ttl.TotalSeconds / 4)));
+            // A lazily created singleton must not retain the first HTTP request's context.
+            if (ExecutionContext.IsFlowSuppressed())
+                _sweep = new Timer(_ => Sweep(), null, Timeout.Infinite, Timeout.Infinite);
+            else
+                using (ExecutionContext.SuppressFlow())
+                    _sweep = new Timer(_ => Sweep(), null, Timeout.Infinite, Timeout.Infinite);
+        }
+
+        // Called under _sessions. Empty stores have no scheduled timer and a slow sweep
+        // cannot queue overlapping callbacks. Finish re-arms cleanup after a busy upload.
+        private void ScheduleSweep()
+        {
+            if (_disposed || _sweepScheduled || _sessions.Count == 0) return;
+            _sweep.Change(_sweepPeriod, Timeout.InfiniteTimeSpan);
+            _sweepScheduled = true;
         }
 
         private void Reserve(Session state, long bytes)
@@ -153,7 +169,8 @@ namespace FileStorage.Api.Host.Services
                 offset > long.MaxValue - length || (offset == 0 ? previous.Length != 0 : previous.Length != 64))
                 return new BadRequestResult();
 
-            Initialize(settings.RootDirectory);
+            if (!await EnsureInitialized(request, settings.RootDirectory))
+                return new StatusCodeResult(StatusCodes.Status503ServiceUnavailable);
             string key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
                 new[] { storage, folder, id, session })));
             Session state;
@@ -309,7 +326,19 @@ namespace FileStorage.Api.Host.Services
             try
             {
                 waiting.Dispose();
-                using (UploadMetrics.Measure(UploadMetrics.Flush)) file.Flush(true);
+                var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                // Cancellation must not release the stream or the slot during a disk barrier.
+                _disk.Enqueue(() =>
+                {
+                    try
+                    {
+                        if (token.IsCancellationRequested) { done.TrySetCanceled(token); return; }
+                        using (UploadMetrics.Measure(UploadMetrics.Flush)) file.Flush(true);
+                        done.SetResult(true);
+                    }
+                    catch (Exception ex) { done.TrySetException(ex); }
+                });
+                await done.Task.ConfigureAwait(false);
             }
             finally { _flushSlots.Release(); }
         }

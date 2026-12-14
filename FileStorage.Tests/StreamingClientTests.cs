@@ -55,7 +55,7 @@ public partial class ResourceTests
         using var client = ConnectedClient(out var peer);
         using var server = peer;
         var stream = server.GetStream();
-        foreach (int size in new[] { 0, 1, 49149, 49150, 49151, 49152, 49153, 98303, 98304, 98305, 1048576 })
+        foreach (int size in new[] { 0, 1, 16383, 16384, 16385, 49149, 49150, 49151, 49152, 49153, 98303, 98304, 98305, 1048576 })
         {
             byte[] data = new byte[size];
             new Random(size).NextBytes(data);
@@ -81,6 +81,28 @@ public partial class ResourceTests
             Assert.Null(client.GetMessage("next").ReadCommand.Content);
             await send;
         }
+    }
+
+    [Fact]
+    public async Task BufferedRangePreservesJsonNetFallbacks()
+    {
+        using var client = ConnectedClient(out var peer);
+        using var server = peer;
+        var data = Enumerable.Repeat((byte)255, 16384).ToArray();
+        var content = Convert.ToBase64String(data);
+        async Task<byte[]> Read(string fields)
+        {
+            var json = "{\"RequestId\":\"r\",\"ReadCommand\":{" + fields + "}}";
+            var write = server.GetStream().WriteAsync(Encoding.UTF8.GetBytes(json).AddHeader());
+            var reply = client.GetMessage("r");
+            await write;
+            return reply.ReadCommand.Content;
+        }
+
+        Assert.Equal(data, await Read("\"Content\":\"" + content.Insert(16, "    ") + "\""));
+        Assert.Equal(data, await Read("\"Content\":\"" + content.Replace("/", "\\/") + "\""));
+        Assert.Equal(new byte[] { 1 }, await Read("\"Content\":\"" + content + "\",\"content\":\"AQ==\""));
+        Assert.Null(await Read("\"Content\":\"" + content + "\",\"Cont\\u0065nt\":null"));
     }
 
     [Fact]

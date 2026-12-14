@@ -12,12 +12,14 @@ public partial class ResourceTests
         internal readonly TaskCompletionSource<bool> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<bool> Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Calls;
+        internal bool OnPool;
         internal ControlledFlush(string path) : base(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1) { }
 
         public override void Flush(bool flushToDisk)
         {
             if (flushToDisk)
             {
+                OnPool |= Thread.CurrentThread.IsThreadPoolThread;
                 if (++Calls == 1)
                 {
                     Started.SetResult(true);
@@ -30,15 +32,33 @@ public partial class ResourceTests
     }
 
     [Fact]
+    public async Task RejectedDrainFaultsBatchAndAllowsAnotherAttempt()
+    {
+        using var sessions = new HttpUploadSessions();
+        var workers = (IDisposable)typeof(HttpUploadSessions).GetField("_disk", Private).GetValue(sessions);
+        workers.Dispose();
+        var type = typeof(HttpUploadSessions).GetNestedType("CommitQueue", BindingFlags.NonPublic);
+        var queue = Activator.CreateInstance(type, Private, null, new object[] { null, workers }, null);
+        var commit = type.GetMethod("Commit", Private);
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            var task = (Task)commit.Invoke(queue, new object[] { 0L, new byte[4096] });
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => task.WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+    }
+
+    [Fact]
     public async Task FailedGroupDoesNotAcknowledgeAnyWaiterAndNextGroupCanCommit()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         try
         {
             using var file = new ControlledFlush(path);
+            using var sessions = new HttpUploadSessions();
+            var workers = typeof(HttpUploadSessions).GetField("_disk", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(sessions);
             var type = typeof(HttpUploadSessions).GetNestedType("CommitQueue", BindingFlags.NonPublic);
             var queue = Activator.CreateInstance(type, BindingFlags.NonPublic | BindingFlags.Instance,
-                null, new object[] { file }, null);
+                null, new object[] { file, workers }, null);
             var method = type.GetMethod("Commit", BindingFlags.Instance | BindingFlags.NonPublic);
             Task Commit(int index) => (Task)method.Invoke(queue, new object[] { index * 4096L, new byte[4096] });
             var first = Commit(0);
@@ -51,6 +71,7 @@ public partial class ResourceTests
             foreach (var item in batch) await Assert.ThrowsAsync<IOException>(() => item);
             await Commit(9);
             Assert.Equal(3, file.Calls);
+            Assert.False(file.OnPool);
         }
         finally { File.Delete(path); }
     }

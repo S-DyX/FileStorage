@@ -1,0 +1,2 @@
+filter=Microsoft.AspNetCore.HostFilteringStartupFilter
+filter=Microsoft.AspNetCore.ForwardedHeadersStartupFilter

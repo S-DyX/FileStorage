@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using FileStorage.Api.Host.Services;
 using FileStorage.Contracts.Impl.Connections;
 using FileStorage.Core;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -15,7 +17,77 @@ namespace FileStorage.Tests;
 public partial class ResourceTests
 {
     [Fact]
-    public async Task HostedUploadRoundTripsOverTcpAndServerStops()
+    public Task HostedUploadRoundTripsOverTcpAndServerStops() => WithHostedServer(async (host, timeout) =>
+    {
+        var server = host.Services.GetRequiredService<TcpCommandServer>();
+        var socket = (TcpListener)typeof(TcpCommandServer).GetField("_serverSocket", Private).GetValue(server);
+        var endpoint = new Service.Registry.Common.Entities.TcpClientResponseSettings
+            { Address = "127.0.0.1", Port = ((IPEndPoint)socket.LocalEndpoint).Port };
+        var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.Single();
+        using var http = new HttpClient { BaseAddress = new Uri(address) };
+        using var form = new MultipartFormDataContent();
+        var bytes = new byte[131075];
+        new Random(11).NextBytes(bytes);
+        form.Add(new ByteArrayContent(bytes), "files", "test.bin");
+        using var response = await http.PostAsync("/api/v1/FileStorage/upload?name=docs", form, timeout);
+        response.EnsureSuccessStatusCode();
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout));
+        var id = result.RootElement[0].GetProperty("id").GetString();
+        using var peer = new Client.TcpFileStorageService(endpoint);
+        using var sink = new MemoryStream();
+        peer.WriteToStream(id, "docs", sink);
+        Assert.True(bytes.SequenceEqual(sink.ToArray()));
+    });
+
+    [Fact]
+    public Task HostFilterTracksReloadAndPreservesDeniedHosts() => WithHostedServer(async (host, timeout) =>
+    {
+        var config = (IConfigurationRoot)host.Services.GetRequiredService<IConfiguration>();
+        var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.Single();
+        using var http = new HttpClient { BaseAddress = new Uri(address) };
+        async Task Check(string name, HttpStatusCode expected)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/fs40-missing");
+            request.Headers.Host = name;
+            using var response = await http.SendAsync(request, timeout);
+            Assert.Equal(expected, response.StatusCode);
+        }
+
+        config["AllowedHosts"] = "127.0.0.1;*.example.test";
+        config.Reload();
+        Assert.Equal("127.0.0.1;*.example.test", config["AllowedHosts"]);
+        await Check(http.BaseAddress.Authority, HttpStatusCode.NotFound);
+        await Check("a.example.test", HttpStatusCode.NotFound);
+        await Check("example.test", HttpStatusCode.BadRequest);
+        await Check("other.invalid", HttpStatusCode.BadRequest);
+        config["AllowedHosts"] = "localhost";
+        config.Reload();
+        await Check(http.BaseAddress.Authority, HttpStatusCode.BadRequest);
+        await Check("localhost:5000", HttpStatusCode.NotFound);
+        config["AllowedHosts"] = "*";
+        config.Reload();
+        await Check(http.BaseAddress.Authority, HttpStatusCode.NotFound);
+    });
+
+    [Fact]
+    public Task UploadSweepStopsWhenEmptyAndRearmsOnNextSession() => WithHostedServer(async (host, timeout) =>
+    {
+        var sessions = host.Services.GetRequiredService<HttpUploadSessions>();
+        var field = typeof(HttpUploadSessions).GetField("_sweepScheduled", Private);
+        var sync = typeof(HttpUploadSessions).GetField("_sessions", Private).GetValue(sessions);
+        bool Scheduled() { lock (sync) return (bool)field.GetValue(sessions); }
+        var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.Single();
+        using var http = new HttpClient { BaseAddress = new Uri(address) };
+        Assert.False(Scheduled());
+        foreach (char key in "ab")
+        {
+            Assert.Equal(200, await Block(http, key, new byte[] { 1 }));
+            Assert.True(Scheduled());
+            while (Scheduled()) await Task.Delay(50, timeout);
+        }
+    }, shortTtl: true);
+
+    private static async Task WithHostedServer(Func<IHost, CancellationToken, Task> test, bool shortTtl = false)
     {
         string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var variables = new Dictionary<string, string>
@@ -25,33 +97,18 @@ public partial class ResourceTests
             ["FILESTORAGE_Connection__Tcp__Port"] = "0",
             ["FILESTORAGE_RootDirectory"] = root
         };
+        if (shortTtl) variables["FILESTORAGE_HttpUploadSessionSeconds"] = "1";
         var old = variables.Keys.ToDictionary(k => k, k => Environment.GetEnvironmentVariable(k));
         try
         {
             foreach (var pair in variables) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
-            using var host = Api.Host.Program.CreateHostBuilder(Array.Empty<string>()).Build();
+            using var host = Api.Host.Program.CreateHostBuilder(Array.Empty<string>())
+                .ConfigureAppConfiguration(builder => builder.AddInMemoryCollection()).Build();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             await host.StartAsync(timeout.Token);
             try
             {
-                var server = host.Services.GetRequiredService<TcpCommandServer>();
-                var socket = (TcpListener)typeof(TcpCommandServer).GetField("_serverSocket", Private).GetValue(server);
-                var endpoint = new Service.Registry.Common.Entities.TcpClientResponseSettings
-                    { Address = "127.0.0.1", Port = ((IPEndPoint)socket.LocalEndpoint).Port };
-                var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.Single();
-                using var http = new HttpClient { BaseAddress = new Uri(address) };
-                using var form = new MultipartFormDataContent();
-                var bytes = new byte[131075];
-                new Random(11).NextBytes(bytes);
-                form.Add(new ByteArrayContent(bytes), "files", "test.bin");
-                using var response = await http.PostAsync("/api/v1/FileStorage/upload?name=docs", form, timeout.Token);
-                response.EnsureSuccessStatusCode();
-                using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-                var id = result.RootElement[0].GetProperty("id").GetString();
-                using var peer = new Client.TcpFileStorageService(endpoint);
-                using var sink = new MemoryStream();
-                peer.WriteToStream(id, "docs", sink);
-                Assert.True(bytes.SequenceEqual(sink.ToArray()));
+                await test(host, timeout.Token);
             }
             finally { await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
         }

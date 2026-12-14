@@ -13,6 +13,7 @@ namespace FileStorage.Contracts.Impl.Connections
 	{
 		// 96 КиБ дают 128 КиБ Base64. Только последний блок может содержать '='.
 		private const int ChunkSize = 96 * 1024;
+		private static readonly ArrayPool<byte> Frames = ArrayPool<byte>.Create(256 * 1024, 16);
 		private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
 		// Получаем точную позицию между кавычками пустого Content, не ищем
@@ -65,7 +66,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			// Раздельные области позволяют кодировать вперёд без перемещения данных.
 			int block = Math.Min(ChunkSize, count);
 			int capacity = Base64.GetMaxEncodedToUtf8Length(block);
-			var buffer = ArrayPool<byte>.Shared.Rent(block + capacity + 1024);
+			var buffer = Frames.Rent(block + capacity + 1024);
 			try
 			{
 				int prefix = split;
@@ -104,7 +105,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			}
 			finally
 			{
-				ArrayPool<byte>.Shared.Return(buffer);
+				Frames.Return(buffer);
 			}
 			await output.WriteAsync(bytes.AsMemory(split, (int)frame.Length - split), token).ConfigureAwait(false);
 		}

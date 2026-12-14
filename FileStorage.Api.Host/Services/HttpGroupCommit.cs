@@ -27,21 +27,41 @@ namespace FileStorage.Api.Host.Services
             private Batch _pending;
             private bool _running;
 
-            internal CommitQueue(FileStream file) => _file = file;
+            private readonly DiskWorkers _workers;
+
+            internal CommitQueue(FileStream file, DiskWorkers workers)
+            {
+                _file = file;
+                _workers = workers;
+            }
 
             internal Task Commit(long offset, byte[] buffer)
             {
+                Task completion;
                 lock (this)
                 {
                     _pending ??= new Batch();
                     _pending.Writes.Add((offset, buffer));
-                    if (!_running)
-                    {
-                        _running = true;
-                        ThreadPool.UnsafeQueueUserWorkItem(static q => q.Drain(), this, preferLocal: false);
-                    }
-                    return _pending.Done.Task;
+                    completion = _pending.Done.Task;
+                    if (_running) return completion;
+                    _running = true;
                 }
+
+                // A woken worker can take the batch immediately. Other callers
+                // may join it even before Enqueue returns, including on failure.
+                try { _workers.Enqueue(Drain); }
+                catch (Exception error)
+                {
+                    Batch failed;
+                    lock (this)
+                    {
+                        failed = _pending;
+                        _pending = null;
+                        _running = false;
+                    }
+                    failed.Done.SetException(error);
+                }
+                return completion;
             }
 
             // Rollback and eviction can race the writer on other pages. Serialize
@@ -175,7 +195,7 @@ namespace FileStorage.Api.Host.Services
         {
             _groups = new FileStream(Path.Combine(_directory, "checkpoints.v1"), FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.RandomAccess);
-            _commits = new CommitQueue(_groups);
+            _commits = new CommitQueue(_groups, _disk);
             long length = _groups.Length;
             if (length > SlotCount * PairSize) throw new InvalidDataException("Invalid checkpoint file size");
             // Re-establish durability before replaying a complete page left by a killed process.

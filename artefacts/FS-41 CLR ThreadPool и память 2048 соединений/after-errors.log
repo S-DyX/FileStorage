@@ -1,0 +1,24 @@
+filter=FileStorage.Api.Host.Services.ReloadableHostFilter
+filter=Microsoft.AspNetCore.ForwardedHeadersStartupFilter
+disk_workers phase=base count=0
+disk_workers phase=start count=0
+disk_workers phase=run count=3
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+disk_workers phase=done count=4
+disk_workers phase=drain count=4
+disk_workers phase=idle count=4
+disk_workers phase=rest count=0

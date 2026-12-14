@@ -1,0 +1,56 @@
+processors=16 server_gc=True
+configured_heaps=4
+pid=47228 gc_heaps=4
+filter=FileStorage.Api.Host.Services.ReloadableHostFilter
+filter=Microsoft.AspNetCore.ForwardedHeadersStartupFilter
+disk_workers phase=base count=0
+disk_workers phase=start count=0
+pid=460 gc_heaps=16
+pid=460 gc_heaps=16
+disk_workers phase=run count=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=460 gc_heaps=16
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=47228 gc_heaps=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=460 gc_heaps=16
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=47228 gc_heaps=4
+pid=460 gc_heaps=16
+pid=460 gc_heaps=16
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=4
+pid=460 gc_heaps=16
+pid=47228 gc_heaps=4
+pid=47228 gc_heaps=4
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+pid=47228 gc_heaps=4
+pid=460 gc_heaps=16
+disk_workers phase=run count=3
+pid=47228 gc_heaps=4
+disk_workers phase=done count=3
+disk_workers phase=drain count=3
+disk_workers phase=idle count=3
+disk_workers phase=rest count=0

@@ -1,0 +1,20 @@
+Версия VSTest 18.7.0 (x64)
+
+Запуск выполнения тестов; подождите...
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+[xUnit.net 00:00:41.53]     FileStorage.Tests.ResourceTests.HostFilterTracksReloadAndPreservesDeniedHosts [FAIL]
+  Не пройден FileStorage.Tests.ResourceTests.HostFilterTracksReloadAndPreservesDeniedHosts [75 ms]
+  Сообщение об ошибке:
+   Assert.Equal() Failure: Values differ
+Expected: BadRequest
+Actual:   NotFound
+  Трассировка стека:
+     at FileStorage.Tests.ResourceTests.<>c__DisplayClass24_0.<<HostFilterTracksReloadAndPreservesDeniedHosts>g__Check|1>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HostedServerTests.cs:line 53
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.<>c.<<HostFilterTracksReloadAndPreservesDeniedHosts>b__24_0>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HostedServerTests.cs:line 60
+--- End of stack trace from previous location ---
+   at FileStorage.Tests.ResourceTests.WithHostedServer(Func`3 test, Boolean shortTtl) in D:\Work\FileStorage\FileStorage.Tests\HostedServerTests.cs:line 109
+   at FileStorage.Tests.ResourceTests.WithHostedServer(Func`3 test, Boolean shortTtl) in D:\Work\FileStorage\FileStorage.Tests\HostedServerTests.cs:line 111
+--- End of stack trace from previous location ---
+
+Не пройден!: не пройдено     1, пройдено   220, пропущено     0, всего   221, длительность 41 s. - FileStorage.Tests.dll (net6.0)

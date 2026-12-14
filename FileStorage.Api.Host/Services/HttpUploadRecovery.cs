@@ -1,4 +1,6 @@
 using FileStorage.Core.Helpers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -15,9 +17,68 @@ namespace FileStorage.Api.Host.Services
     {
         private const string DirectoryName = ".fs-http-v1";
 
+        private const int OpenRetries = 5;
+        private Task _opening;
+
+        // Startup.Configure is synchronous. Fail startup if another writer still owns the directory.
         internal void Initialize(string root)
         {
-            string directory = Path.GetFullPath(Path.Combine(root, DirectoryName));
+            var directory = Path.GetFullPath(Path.Combine(root, DirectoryName));
+            for (int attempt = 0; ; attempt++)
+            {
+                try { InitializeOnce(directory); return; }
+                catch (IOException ex) when (IsSharingViolation(ex) && attempt < OpenRetries)
+                {
+                    Thread.Sleep(10 << attempt);
+                }
+            }
+        }
+
+        // Concurrent first requests share one bounded retry sequence. Aborting a request
+        // cancels only its wait, leaving recovery available to the remaining requests.
+        private async ValueTask<bool> EnsureInitialized(HttpRequest request, string root)
+        {
+            var directory = Path.GetFullPath(Path.Combine(root, DirectoryName));
+            Task opening;
+            lock (_sessions)
+            {
+                if (_disposed) return false;
+                if (_directory != null && directory != _directory)
+                    throw new InvalidOperationException("Inconsistent storage roots");
+                if (_lease != null) return true;
+                if (_opening == null || _opening.IsCompleted) _opening = OpenAsync(directory);
+                opening = _opening;
+            }
+            try
+            {
+                await opening.WaitAsync(request.HttpContext.RequestAborted);
+                return true;
+            }
+            catch (IOException ex) when (IsSharingViolation(ex))
+            {
+                if (request.HttpContext.RequestServices.GetService(typeof(ILogger<HttpUploadSessions>))
+                    is ILogger<HttpUploadSessions> logger)
+                    logger.LogWarning("HTTP upload recovery busy after {Attempts} attempts, HRESULT {Code}, trace {Trace}",
+                        OpenRetries + 1, ex.HResult, request.HttpContext.TraceIdentifier);
+                request.HttpContext.Response.Headers["Retry-After"] = "1";
+                return false;
+            }
+        }
+
+        private async Task OpenAsync(string directory)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { InitializeOnce(directory); return; }
+                catch (IOException ex) when (IsSharingViolation(ex) && attempt < OpenRetries)
+                {
+                    await Task.Delay(10 << attempt).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private void InitializeOnce(string directory)
+        {
             lock (_sessions)
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(HttpUploadSessions));
@@ -30,11 +91,13 @@ namespace FileStorage.Api.Host.Services
                 _directory = directory;
                 _lease = new FileStream(Path.Combine(directory, "writer.lock"), FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
-                try { OpenReceipts(); OpenGroups(); Recover(); }
+                try { OpenReceipts(); OpenGroups(); Recover(); ScheduleSweep(); }
                 catch
                 {
                     CloseFiles();
                     _lease = null;
+                    _receipts = _groups = null;
+                    _nextSlot = _pairs = 0;
                     _sessions.Clear();
                     _pending = 0;
                     _reserved = 0;
@@ -252,6 +315,7 @@ namespace FileStorage.Api.Host.Services
                     else state.CleanupPending = true;
                     state.Busy = false;
                     if (--_busy == 0 && _disposed) CloseFiles();
+                    else ScheduleSweep();
                 }
             }
         }
@@ -287,19 +351,18 @@ namespace FileStorage.Api.Host.Services
         {
             try
             {
-                var path = Path.Combine(_directory, key);
                 if (state.Pair >= 0)
                 {
                     ReleasePair(state);
-                    if (state.CleanupPending || state.Saved?.Complete != true) DeleteFiles(path);
+                    if (state.CleanupPending || state.Saved?.Complete != true) DeleteFiles(Path.Combine(_directory, key));
                 }
                 else if (state.Slot >= 0)
                 {
                     ReleaseSlot(state);
-                    if (state.CleanupPending) DeleteFiles(path);
+                    if (state.CleanupPending) DeleteFiles(Path.Combine(_directory, key));
                 }
-                else if (state.Saved?.Complete == true && !state.CleanupPending) File.Delete(path + ".done");
-                else DeleteFiles(path);
+                else if (state.Saved?.Complete == true && !state.CleanupPending) File.Delete(Path.Combine(_directory, key + ".done"));
+                else DeleteFiles(Path.Combine(_directory, key));
                 _sessions.Remove(key);
                 if (state.Saved?.Complete != true) _pending--;
                 _reserved -= state.Reserved;
@@ -315,22 +378,28 @@ namespace FileStorage.Api.Host.Services
             lock (_sessions)
             {
                 if (_disposed) return;
+                _sweepScheduled = false;
                 var now = DateTime.UtcNow;
-                foreach (var pair in _sessions.Where(p => !p.Value.Busy &&
-                    (p.Value.CleanupPending || p.Value.Saved.Expires <= now)).ToArray())
+                // Dictionary.Remove is safe during enumeration on .NET 6+. Expired
+                // receipts normally just return a slot, without paths or a copy of the map.
+                foreach (var pair in _sessions)
                 {
-                    if (pair.Value.Saved == null || pair.Value.Saved.Expires <= now) Remove(pair.Key, pair.Value);
-                    else TryRepair(pair.Key, pair.Value);
+                    var state = pair.Value;
+                    if (state.Busy) continue;
+                    if (state.Saved == null || state.Saved.Expires <= now) Remove(pair.Key, state);
+                    else if (state.CleanupPending) TryRepair(pair.Key, state);
                 }
+                ScheduleSweep();
             }
         }
 
         public void Dispose()
         {
-            _sweep.Dispose();
             lock (_sessions)
             {
                 _disposed = true;
+                _sweep.Dispose();
+                _sweepScheduled = false;
                 if (_busy == 0) CloseFiles();
             }
         }

@@ -1,0 +1,13 @@
+allowed,mode,host,requests,accepted,filtered,unexpected,reloads
+*,steady,127.0.0.1:54153,2000,2000,0,0,0
+*,control,other.invalid,50,50,0,0,0
+*,reload,127.0.0.1:54153,60000,59993,7,0,66
+*,settled,127.0.0.1:54153,2000,2000,0,0,0
+127.0.0.1,steady,127.0.0.1:54166,2000,2000,0,0,0
+127.0.0.1,control,other.invalid,50,0,50,0,0
+127.0.0.1,reload,127.0.0.1:54166,60000,59999,1,0,76
+127.0.0.1,settled,127.0.0.1:54166,2000,2000,0,0,0
+127.0.0.1,reloadDenied,other.invalid,8000,0,8000,0,14
+localhost,changed,127.0.0.1:54166,50,0,50,0,0
+localhost,changed,localhost,50,50,0,0,0
+127.0.0.1,restored,127.0.0.1:54166,50,50,0,0,0

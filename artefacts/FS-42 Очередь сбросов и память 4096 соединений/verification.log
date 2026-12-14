@@ -1,0 +1,28 @@
+
+label  side    pairs pairs_s bytes_pair private_max private_median private_rest heap_median
+-----  ----    ----- ------- ---------- ----------- -------------- ------------ -----------
+before server 125519  400,27   28341,00      422,90         420,50       404,90      131,00
+before client 125519  400,27   62780,00     2208,70        2174,80      1627,90      654,40
+after  server 131153  421,22   28839,00      504,70         502,00       412,80      141,00
+after  client 131153  421,22   40539,00     2174,30        2171,40      2169,10      997,70
+final  server 127905  405,62   28722,00      440,70         437,80       297,60      132,30
+final  client 127905  405,62   41013,00     2511,20        2236,20      2510,00     1165,40
+tuned  server 124378  399,71   28548,00      456,40         453,90       416,90      140,70
+tuned  client 124378  399,71   41196,00     1267,00        1226,40       959,30      565,60
+
+
+series process pid   clr_thread_created worker_starts worker_stops matched adjustments live_os_threads_end exited_thread
+                                                                                                           _handles_end
+------ ------- ---   ------------------ ------------- ------------ ------- ----------- ------------------- -------------
+before server  464                  142            53           51      51         867 20                  79
+before client  28176                151            58           55      55        9710 45                  58
+after  server  47228                144            46           44      44         895 22                  77
+after  client  460                  152            56           53      53       10656 44                  56
+final  server  42284                139            46           44      44         755 21                  58
+final  client  25712                152            58           55      55       10698 45                  56
+tuned  server  7372                 143            48           44      44         834 20                  73
+tuned  client  36956                147            57           53      53        8312 21                  75
+
+D:\Work\FileStorage\artefacts\FS-42 Очередь сбросов и память 4096 соединений\FileStorage.Contracts.Rest.Impl.9.0.47-fs42.nupkg includes README and net6/8/9/10
+D:\Work\FileStorage\artefacts\FS-42 Очередь сбросов и память 4096 соединений\FileStorage.Core.10.0.42.nupkg includes README and net6/8/9/10
+Verified

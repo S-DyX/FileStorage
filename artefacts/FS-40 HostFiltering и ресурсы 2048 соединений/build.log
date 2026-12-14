@@ -1,0 +1,14 @@
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\FileStorage.Api.Host\FileStorage.Api.Host.csproj]
+  FileStorage.Core -> D:\Work\FileStorage\FileStorage.Core\bin\Release\net6.0\FileStorage.Core.dll
+  FileStorage.Contracts.Impl -> D:\Work\FileStorage\FileStorage.Contracts.Impl\bin\Release\net6.0\FileStorage.Contracts.Impl.dll
+  FileStorage.Api.Host -> D:\Work\FileStorage\FileStorage.Api.Host\bin\Release\net6.0\FileStorage.Api.Host.dll
+  FileStorage.Contracts.Rest.Impl -> D:\Work\FileStorage\FileStorage.Contracts.Rest.Impl\bin\Release\net6.0\FileStorage.Contracts.Rest.Impl.dll
+  FileStorage.Tests -> D:\Work\FileStorage\FileStorage.Tests\bin\Release\net6.0\FileStorage.Tests.dll
+
+Сборка успешно завершена.
+
+C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.EolTargetFrameworks.targets(32,5): warning NETSDK1138: целевая платформа "net6.0" больше не поддерживается и не будет получать обновления для системы безопасности в будущем. Дополнительные сведения о политике поддержки см. в https://aka.ms/dotnet-core-support. [D:\Work\FileStorage\FileStorage.Api.Host\FileStorage.Api.Host.csproj]
+    Предупреждений: 1
+    Ошибок: 0
+
+Прошло времени 00:00:07.49

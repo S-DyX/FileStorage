@@ -31,7 +31,19 @@ namespace FileStorage.Contracts.Impl.Connections
 		private const int MaxPlausibleFrameSize = 512 * 1024 * 1024;
 
 		private const int IdleSize = 512;
-		private byte[] _buffer = new byte[IdleSize];
+		// Большие кадры ограничены LargeFrames. Не оставляем по массиву LOH
+		// каждого размера в локальном кеше каждого рабочего потока.
+		private static readonly ArrayPool<byte> Frames = ArrayPool<byte>.Create(512 * 1024, 8);
+		private byte[] _buffer;
+
+		public TcpFrameReader() => _buffer = new byte[IdleSize];
+
+		// Долгое ожидание ReadAsync не должно закреплять объекты в поколении 0.
+		internal TcpFrameReader(bool poolWrites)
+		{
+			_buffer = GC.AllocateArray<byte>(IdleSize, pinned: true);
+			PoolWrites = poolWrites;
+		}
 		private int _count;
 		private byte[] _smallBuffer;
 
@@ -44,7 +56,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			var large = _buffer;
 			_buffer = _smallBuffer;
 			_smallBuffer = null;
-			ArrayPool<byte>.Shared.Return(large);
+			Frames.Return(large);
 		}
 
 		/// <summary>
@@ -228,7 +240,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			{
 				// Следующий кадр может быть склеен с большим. Не удерживаем
 				// большой массив после освобождения разрешения LargeFrames.
-				var tail = ArrayPool<byte>.Shared.Rent(InitialBufferSize);
+				var tail = Frames.Rent(InitialBufferSize);
 				Buffer.BlockCopy(_buffer, 0, tail, 0, _count);
 				ReleaseBuffer();
 				_smallBuffer = _buffer.Length == IdleSize ? _buffer : new byte[IdleSize];
@@ -262,7 +274,7 @@ namespace FileStorage.Contracts.Impl.Connections
 				}
 				return;
 			}
-			var rented = ArrayPool<byte>.Shared.Rent(size);
+			var rented = Frames.Rent(size);
 			Buffer.BlockCopy(_buffer, 0, rented, 0, _count);
 			ReleaseBuffer();
 			_smallBuffer = _buffer;

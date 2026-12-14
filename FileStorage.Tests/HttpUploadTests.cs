@@ -40,6 +40,12 @@ public partial class ResourceTests
             builder.Services.AddSingleton<IFileStorageLocalService, FileStorageLocalService>();
             builder.Services.AddSingleton<IFolderStorageLocalService, FolderStorageLocalService>();
             await using var app = builder.Build();
+            if (Environment.GetEnvironmentVariable("FS38_TRACE") is string trace)
+                app.Use(async (context, next) =>
+                {
+                    try { await next(context); }
+                    catch (Exception ex) { File.AppendAllText(trace, $"{DateTime.UtcNow:O} {ex.HResult:X8} {ex}{Environment.NewLine}"); throw; }
+                });
             app.MapControllers();
             app.Urls.Add("http://127.0.0.1:0");
             await app.StartAsync();

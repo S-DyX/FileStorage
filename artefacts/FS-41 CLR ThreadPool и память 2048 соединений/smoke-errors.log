@@ -1,0 +1,14 @@
+processors=16 server_gc=True
+configured_heaps=4
+pid=7220 gc_heaps=4
+filter=FileStorage.Api.Host.Services.ReloadableHostFilter
+filter=Microsoft.AspNetCore.ForwardedHeadersStartupFilter
+disk_workers phase=base count=0
+disk_workers phase=start count=0
+pid=7220 gc_heaps=4
+disk_workers phase=run count=2
+pid=51736 gc_heaps=16
+disk_workers phase=done count=2
+disk_workers phase=drain count=2
+disk_workers phase=idle count=2
+disk_workers phase=rest count=0

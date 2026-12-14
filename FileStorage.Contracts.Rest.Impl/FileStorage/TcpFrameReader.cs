@@ -109,12 +109,39 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				InFrame = false;
 				if (header.Span[0] != '#')
 					return null;
-				return streamContent ? message : Deserialize(_buffer, n);
+				return streamContent ? message : DeserializeRange(_buffer, n);
 			}
 		}
 
 		private static TcpCommonMessage Deserialize(byte[] bytes, int length) =>
 			TcpJson.Deserialize<TcpCommonMessage>(Encoding.UTF8.GetString(bytes, 0, length));
+
+		// A complete range fits in the receive buffer. Decode its Base64 directly
+		// into the caller's array and pass only the metadata through UTF-16.
+		private static TcpCommonMessage DeserializeRange(byte[] buffer, int length)
+		{
+			if (JsonConvert.DefaultSettings != null) return Deserialize(buffer, length);
+			var frame = buffer.AsSpan(0, length);
+			int start = FindContent(frame);
+			if (start < 0) return Deserialize(buffer, length);
+			int count = frame[start..].IndexOf((byte)'"');
+			if (count < 4 || count % 4 != 0) return Deserialize(buffer, length);
+			var encoded = frame.Slice(start, count);
+			var suffix = Encoding.UTF8.GetString(frame[(start + count)..]);
+			// Leave escaped content and repeated properties to Json.NET.
+			if (encoded.IndexOf((byte)'\\') >= 0 || suffix.Contains('\\') ||
+				suffix.Contains("Content", StringComparison.OrdinalIgnoreCase) ||
+				suffix.Contains("ReadCommand", StringComparison.OrdinalIgnoreCase)) return Deserialize(buffer, length);
+
+			int padding = encoded[^1] != '=' ? 0 : encoded[^2] == '=' ? 2 : 1;
+			var result = new byte[count / 4 * 3 - padding];
+			if (Base64.DecodeFromUtf8(encoded, result, out int used, out int written) != OperationStatus.Done ||
+				used != count || written != result.Length) return Deserialize(buffer, length);
+			var message = TcpJson.Deserialize<TcpCommonMessage>(Encoding.UTF8.GetString(frame[..start]) + suffix);
+			if (message?.ReadCommand == null) throw new InvalidDataException("Missing ReadCommand");
+			message.ReadCommand.Content = result;
+			return message;
+		}
 
 		// Только значение ReadCommand.Content. Строки с экранированными кавычками
 		// и одноимённые поля других объектов не влияют на поиск.

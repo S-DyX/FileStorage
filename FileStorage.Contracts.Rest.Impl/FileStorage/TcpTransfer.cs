@@ -12,6 +12,10 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 	internal static class TcpTransfer
 	{
 		internal const int ChunkSize = 256 * 1024;
+		// Async sends can rent and return on different workers. Keep bounded caches
+		// independent of ThreadPool size and never mix the source and frame pools.
+		private static readonly ArrayPool<byte> Sources = ArrayPool<byte>.Create(ChunkSize, 16);
+		private static readonly ArrayPool<byte> Frames = ArrayPool<byte>.Create(2 * ChunkSize, 16);
 		private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
 		internal static void Upload(CommandTcpSocketClient client, string file, string folder,
@@ -37,17 +41,17 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				if (remaining <= ChunkSize)
 				{
 					int size = (int)Math.Max(0, remaining);
-					var small = ArrayPool<byte>.Shared.Rent(size);
+					var small = Sources.Rent(size);
 					try
 					{
 						int read = input.Read(small, 0, size);
 						SendChunk(client, file, folder, storage, session, small, true, read);
 					}
-					finally { ArrayPool<byte>.Shared.Return(small); }
+					finally { Sources.Return(small); }
 					return;
 				}
 			}
-			var buffer = ArrayPool<byte>.Shared.Rent(ChunkSize);
+			var buffer = Sources.Rent(ChunkSize);
 			try
 			{
 				int count = 0;
@@ -72,7 +76,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 			finally
 			{
-				ArrayPool<byte>.Shared.Return(buffer);
+				Sources.Return(buffer);
 			}
 		}
 
@@ -175,7 +179,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		{
 			var frame = Encode(request, out var rented);
 			try { output.Write(frame.Array, frame.Offset, frame.Count); }
-			finally { ArrayPool<byte>.Shared.Return(rented); }
+			finally { Frames.Return(rented); }
 		}
 
 		// Кодировщик копирует вход в независимый кадр. Последний блок можно
@@ -183,11 +187,11 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 		internal sealed class UploadBuffer : IDisposable
 		{
 			internal byte[] Data { get; private set; }
-			internal UploadBuffer(int capacity) => Data = ArrayPool<byte>.Shared.Rent(capacity);
+			internal UploadBuffer(int capacity) => Data = Sources.Rent(capacity);
 			public void Dispose()
 			{
 				if (Data == null) return;
-				ArrayPool<byte>.Shared.Return(Data);
+				Sources.Return(Data);
 				Data = null;
 			}
 		}
@@ -202,12 +206,12 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 				if (request.WriteCommand.IsClose) source.Dispose();
 				await output.WriteAsync(frame.AsMemory(), token).ConfigureAwait(false);
 			}
-			finally { ArrayPool<byte>.Shared.Return(rented); }
+			finally { Frames.Return(rented); }
 		}
 
 		private static ArraySegment<byte> Encode(TcpCommonMessage request, out byte[] rented)
 		{
-			var buffer = rented = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.BufferCount ?? request.WriteCommand.Content.Length) + 2048);
+			var buffer = rented = Frames.Rent(Base64.GetMaxEncodedToUtf8Length(request.WriteCommand.BufferCount ?? request.WriteCommand.Content.Length) + 2048);
 			try
 			{
 				int length;
@@ -234,7 +238,7 @@ namespace FileStorage.Contracts.Rest.Impl.FileStorage
 			}
 			catch
 			{
-				ArrayPool<byte>.Shared.Return(buffer);
+				Frames.Return(buffer);
 				throw;
 			}
 		}

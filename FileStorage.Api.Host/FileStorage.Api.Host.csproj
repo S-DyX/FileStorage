@@ -7,9 +7,13 @@
     <UserSecretsId>c8b4b51f-91bc-4850-a606-726c78c4f1a8</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
     <Version>6.0.29</Version>
+    <!-- Limit per-heap segment overhead on many-core storage hosts. Set to 0 at build time for CLR defaults. -->
+    <FileStorageGcHeapCount Condition="'$(FileStorageGcHeapCount)' == ''">4</FileStorageGcHeapCount>
   </PropertyGroup>
 
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="$(FileStorageGcHeapCount)"
+                                    Condition="'$(FileStorageGcHeapCount)' != '0'" />
     <PackageReference Include="Autofac" Version="6.4.0" />
     <PackageReference Include="Autofac.Extensions.DependencyInjection" Version="8.0.0" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.10.9" />

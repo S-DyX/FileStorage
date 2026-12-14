@@ -1,0 +1,22 @@
+Simulated publication failure: 300 (first example retained). All other exceptions follow.
+2026-12-14T16:19:38.8525633Z 80131620 System.IO.IOException: Simulated publication failure
+   at FileStorage.Tests.ResourceTests.ObservedStorage.Invoke(MethodInfo method, Object[] args) in D:\Work\FileStorage\FileStorage.Tests\HttpRecoveryTests.cs:line 24
+   at generatedProxy_1.Move(String , String )
+   at FileStorage.Core.Helpers.FilePublication.PublishAsync(IFileStorageVirtual files, IFileStorageLog log, FileCompressionSettings compression, ILocalLogger logger, String path, String temp, String id, String folder, Boolean contentAddressed, Nullable`1 prepared, CancellationToken token, FileStream writer, Boolean compared) in D:\Work\FileStorage\FileStorage.Core\Helpers\FilePublication.cs:line 136
+   at FileStorage.Core.FileStorage.PublishPreparedHttpAsync(String temp, String path, Action`1 reserveArchive, UploadHeader header, CancellationToken token) in D:\Work\FileStorage\FileStorage.Core\Storage.Async.cs:line 36
+   at FileStorage.Api.Host.Services.HttpUploadSessions.Receive(HttpRequest request, IFileStorageSettings settings, String storage, String folder, String id, Func`5 publish) in D:\Work\FileStorage\FileStorage.Api.Host\Services\HttpUploadSessions.cs:line 267
+   at FileStorage.Api.Host.Services.HttpUploadSessions.Receive(HttpRequest request, IFileStorageSettings settings, String storage, String folder, String id, Func`5 publish) in D:\Work\FileStorage\FileStorage.Api.Host\Services\HttpUploadSessions.cs:line 276
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.Execute(IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeNextActionFilterAsync>g__Awaited|10_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeInnerFilterAsync>g__Awaited|13_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeNextResourceFilter>g__Awaited|25_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Rethrow(ResourceExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Routing.EndpointMiddleware.<Invoke>g__AwaitRequestTask|6_0(Endpoint endpoint, Task requestTask, ILogger logger)
+   at FileStorage.Tests.ResourceTests.<>c__DisplayClass63_0.<<WithHttp>b__0>d.MoveNext() in D:\Work\FileStorage\FileStorage.Tests\HttpUploadTests.cs:line 46

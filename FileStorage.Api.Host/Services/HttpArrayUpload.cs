@@ -17,7 +17,8 @@ namespace FileStorage.Api.Host.Services
             string id, string session, string hash, long length,
             Func<string, string, Action<long>, UploadHeader, CancellationToken, Task> publish, CancellationToken token)
         {
-            Initialize(settings.RootDirectory);
+            if (!await EnsureInitialized(request, settings.RootDirectory))
+                return new StatusCodeResult(StatusCodes.Status503ServiceUnavailable);
             // No resumable metadata. Recovery removes an orphaned part after a restart.
             string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             string part = Path.Combine(_directory, key + ".part");

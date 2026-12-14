@@ -1,0 +1,16 @@
+Unhandled exception. System.Net.Http.HttpRequestException: Response status code does not indicate success: 400 (Bad Request).
+   at System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()
+   at FileStorage.Contracts.Rest.Impl.FileStorage.HttpUpload.Send(HttpClient client, String url, Stream input, Int64 start, Int32 count, Boolean first, CancellationToken token) in D:\Work\FileStorage\FileStorage.Contracts.Rest.Impl\FileStorage\HttpUpload.cs:line 180
+   at FileStorage.Contracts.Rest.Impl.FileStorage.HttpUpload.Transfer(HttpClient client, Stream input, String url, String legacyUrl, SaveBytesRequest request, CancellationToken token) in D:\Work\FileStorage\FileStorage.Contracts.Rest.Impl\FileStorage\HttpUpload.cs:line 135
+   at FileStorage.Contracts.Rest.Impl.FileStorage.HttpUpload.Transfer(HttpClient client, Stream input, String url, String legacyUrl, SaveBytesRequest request, CancellationToken token) in D:\Work\FileStorage\FileStorage.Contracts.Rest.Impl\FileStorage\HttpUpload.cs:line 158
+   at FileStorage.Contracts.Rest.Impl.FileStorage.HttpUpload.SaveAsync(IHttpClientFactory factory, String api, String storage, String id, String folder, Stream input, String sessionId, CancellationToken cancellationToken) in D:\Work\FileStorage\FileStorage.Contracts.Rest.Impl\FileStorage\HttpUpload.cs:line 60
+   at Load.<>c__DisplayClass1_0.<<Workload>g__Work|2>d.MoveNext() in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Load.cs:line 82
+--- End of stack trace from previous location ---
+   at Load.<>c__DisplayClass1_0.<<Workload>b__3>d.MoveNext() in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Load.cs:line 127
+--- End of stack trace from previous location ---
+   at Load.Workload(Process server, Probe probe, Int32 seconds, Int32 clients, Int32 postLimit, Boolean alternate) in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Load.cs:line 138
+   at Load.Workload(Process server, Probe probe, Int32 seconds, Int32 clients, Int32 postLimit, Boolean alternate) in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Load.cs:line 143
+   at Load.Run(Probe probe, Int32 seconds, Int32 clients, Int32 postLimit, Boolean alternate) in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Load.cs:line 20
+   at Load.Run(Probe probe, Int32 seconds, Int32 clients, Int32 postLimit, Boolean alternate) in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Load.cs:line 25
+   at Program.<Main>$(String[] args) in D:\Work\FileStorage\artefacts\FS-38 Диагностика HTTP 500 и нагрузка HTTP TCP\Program.cs:line 23
+   at Program.<Main>(String[] args)

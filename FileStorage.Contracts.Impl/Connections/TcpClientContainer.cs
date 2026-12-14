@@ -229,7 +229,7 @@ namespace FileStorage.Contracts.Impl.Connections
 			var service = _messageProcessingService as MessageProcessingService;
 			bool reserved = false;
 			long? frameStart = null;
-			var reader = new TcpFrameReader { PoolWrites = service?.CanPoolWrites == true };
+			var reader = new TcpFrameReader(service?.CanPoolWrites == true);
 			try
 			{
 				while (IsRun())

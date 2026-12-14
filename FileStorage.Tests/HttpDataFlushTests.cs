@@ -37,8 +37,61 @@ public partial class ResourceTests
             Assert.Equal(count, slots.CurrentCount);
             await Run(default);
             Assert.Equal(3, file.Calls);
+            Assert.False(file.OnPool);
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task SaturatedDiskWorkersCancelOnlyBeforeTheBarrierAndDrainOnShutdown()
+    {
+        const string setting = "FILESTORAGE_HttpUploadFlushParallel";
+        var old = Environment.GetEnvironmentVariable(setting);
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+        var files = new List<ControlledFlush>();
+        var pending = new List<Task>();
+        try
+        {
+            Environment.SetEnvironmentVariable(setting, "8");
+            using var sessions = new HttpUploadSessions();
+            var flush = typeof(HttpUploadSessions).GetMethod("FlushDataAsync", Private);
+            Task Submit(CancellationToken token)
+            {
+                var file = new ControlledFlush(Path.Combine(root, files.Count.ToString()));
+                files.Add(file);
+                var task = ((ValueTask)flush.Invoke(sessions, new object[] { file, token })).AsTask();
+                pending.Add(task);
+                return task;
+            }
+
+            using var active = new CancellationTokenSource();
+            using var queued = new CancellationTokenSource();
+            for (int i = 0; i < 4; i++) _ = Submit(active.Token);
+            await Task.WhenAll(files.Select(f => f.Started.Task)).WaitAsync(TimeSpan.FromSeconds(5));
+            var canceled = Submit(queued.Token);
+            var last = Submit(default);
+            queued.Cancel();
+            active.Cancel();
+            Assert.All(pending, t => Assert.False(t.IsCompleted));
+            Assert.Equal(0, files[4].Calls);
+            Assert.Equal(0, files[5].Calls);
+            sessions.Dispose();
+            foreach (var file in files) file.Release.TrySetResult(true);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+            await Task.WhenAll(pending.Take(4).Append(last)).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(0, files[4].Calls);
+            Assert.Equal(1, files[5].Calls);
+            Assert.All(files, f => Assert.False(f.OnPool));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(setting, old);
+            foreach (var file in files) file.Release.TrySetResult(true);
+            try { await Task.WhenAll(pending).WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (OperationCanceledException) { }
+            foreach (var file in files) file.Dispose();
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]

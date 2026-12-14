@@ -24,7 +24,7 @@ namespace FileStorage.Api.Host.Services
         {
             _receipts = new FileStream(Path.Combine(_directory, "receipts.v1"), FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.RandomAccess);
-            _smallCommits = new CommitQueue(_receipts);
+            _smallCommits = new CommitQueue(_receipts, _disk);
             if (_receipts.Length != 0) _receipts.Flush(true);
             if (_receipts.Length > SlotSize * SlotCount) throw new InvalidDataException("Invalid receipt file size");
             // Scan before Recover removes abandoned .part files. An intent without a move
@@ -116,6 +116,7 @@ namespace FileStorage.Api.Host.Services
 
         private void CloseFiles()
         {
+            if (_disposed) _disk.Dispose();
             _groups?.Dispose();
             _available.Clear();
             _oldest.Clear();

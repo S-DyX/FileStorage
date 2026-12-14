@@ -1,0 +1,7 @@
+size,json_bytes,parser,iterations,allocated_bytes_per_read
+4096,5782,Deserialize,2000,16792
+4096,5782,DeserializeRange,2000,6552
+16384,22166,Deserialize,2000,61848
+16384,22166,DeserializeRange,2000,18840
+48000,64318,Deserialize,2000,177783
+48000,64318,DeserializeRange,2000,50456
