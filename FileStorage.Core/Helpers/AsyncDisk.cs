@@ -2,6 +2,7 @@ using FileStorage.Core.Interfaces;
 using FileStorage.Core.Interfaces.Settings;
 using System;
 using System.Buffers;
+using Microsoft.Win32.SafeHandles;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -17,6 +18,20 @@ namespace FileStorage.Core.Helpers
 
 		private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read,
 			FileShare.ReadWrite | FileShare.Delete, 1, Options);
+
+		private static async ValueTask<FileStream> OpenComparisonAsync(string path, CancellationToken token)
+		{
+			for (int attempt = 0; ; attempt++)
+			{
+				token.ThrowIfCancellationRequested();
+				try { return Open(path); }
+				catch (Exception ex) when (WindowsRename.Retry(ex, attempt))
+				{
+					PublicationMetrics.Count(PublicationMetrics.CompareRetries);
+					await Task.Delay(2 << attempt, token).ConfigureAwait(false);
+				}
+			}
+		}
 
 		private static FileStream Create(string path) => new(path, FileMode.CreateNew, FileAccess.Write,
 			FileShare.None, 4096, Options);
@@ -70,7 +85,7 @@ namespace FileStorage.Core.Helpers
 		internal static async ValueTask<bool> SameBytesAsync(FileInfo target, ReadOnlyMemory<byte> bytes, CancellationToken token)
 		{
 			if (!target.Exists || target.Length != bytes.Length) return false;
-			await using var input = Open(target.FullName);
+			await using var input = await OpenComparisonAsync(target.FullName, token).ConfigureAwait(false);
 			var buffer = ArrayPool<byte>.Shared.Rent(Math.Min(bytes.Length, 256 * 1024));
 			try
 			{
@@ -109,7 +124,7 @@ namespace FileStorage.Core.Helpers
 
 		private static async ValueTask<bool> EqualAsync(string path, string temp, UploadHeader header, CancellationToken token)
 		{
-			await using var first = Open(path);
+			await using var first = await OpenComparisonAsync(path, token).ConfigureAwait(false);
 			long length = first.Length;
 			bool probe = length >= 1024 * 1024;
 			int chunk = (int)Math.Clamp(length, 4096, probe ? 512 * 1024 : 256 * 1024);
@@ -144,23 +159,31 @@ namespace FileStorage.Core.Helpers
 			finally { ArrayPool<byte>.Shared.Return(buffer); }
 		}
 
-		internal static async Task<(bool Same, bool Compressed)> PrepareAsync(string path, string temp,
+		internal readonly record struct PreparedFile(long Length, bool Same, bool Compressed, SafeFileHandle Handle = null);
+
+		internal static bool MayCompress(FileCompressionSettings settings, long length, string extension) =>
+			settings != null && settings.Enabled && length >= settings.MinSize && length <= settings.MaxSize &&
+			(extension == null || (extension.Length == 0 ? settings.CompressUnknown : settings.Extensions?.Contains(extension) == true));
+
+		internal static async Task<PreparedFile> PrepareAsync(string path, string temp,
 			FileCompressionSettings settings, ILocalLogger logger, CancellationToken token, bool contentAddressed = false, UploadHeader header = default,
 			Action<long> reserveArchive = null)
 		{
-			var length = new FileInfo(temp).Length;
-			var target = new FileInfo(path);
+			if (header.Handle != null)
+				return new PreparedFile(header.StagedBytes.Length, false, false, header.Handle);
+			var length = header.Writer?.Length ?? new FileInfo(temp).Length;
+			FileInfo target = header.Compared ? null : new FileInfo(path);
 			var staged = header.StagedBytes;
 			bool buffered = !staged.IsEmpty && staged.Length == length;
-			if (!header.Compared && target.Exists && target.Length == length)
+			if (target?.Exists == true && target.Length == length)
 			{
 				if (contentAddressed || (buffered
 					? await SameBytesAsync(target, staged, token).ConfigureAwait(false)
 					: await EqualAsync(path, temp, header, token).ConfigureAwait(false)))
-					return (true, false);
+					return new PreparedFile(length, true, false);
 			}
-			if (settings == null || !settings.Enabled || length < settings.MinSize || length > settings.MaxSize)
-				return (false, false);
+			if (!MayCompress(settings, length, header.Extension))
+				return new PreparedFile(length, false, false);
 			try
 			{
 				var extension = header.Extension;
@@ -169,15 +192,15 @@ namespace FileStorage.Core.Helpers
 					await using var probe = Open(temp);
 					extension = await FileSignatureDetector.ReadExtensionAsync(probe, token).ConfigureAwait(false);
 				}
-				if (extension.Length == 0 ? !settings.CompressUnknown : settings.Extensions?.Contains(extension) != true)
-					return (false, false);
+				if (header.Extension == null && !MayCompress(settings, length, extension))
+					return new PreparedFile(length, false, false);
 				// Allow for deflate expansion, ZIP headers and the entry name.
 				reserveArchive?.Invoke(checked(length + length / 16 + 65536));
 				var archive = temp + FileArchive.Extension + ".tmp";
 				await using (var output = Create(archive))
 				using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
 				{
-					await using var entry = zip.CreateEntry(target.Name, settings.Level).Open();
+					await using var entry = zip.CreateEntry(Path.GetFileName(path), settings.Level).Open();
 					if (buffered) await entry.WriteAsync(staged, token).ConfigureAwait(false);
 					else
 					{
@@ -185,19 +208,20 @@ namespace FileStorage.Core.Helpers
 						await source.CopyToAsync(entry, Block, token).ConfigureAwait(false);
 					}
 				}
-				return (false, new FileInfo(archive).Length <= length * settings.MaxRatio);
+				return new PreparedFile(length, false, new FileInfo(archive).Length <= length * settings.MaxRatio);
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
 			{
 				logger?.Error($"Can not compress {temp}", ex);
-				return (false, false);
+				return new PreparedFile(length, false, false);
 			}
 		}
 
-		internal static async Task<string> StageAsync(Stream input, string temp, bool hash, CancellationToken token)
+		internal static async Task<string> StageAsync(Stream input, string temp, bool hash, CancellationToken token, FileStream writer)
 		{
 			token.ThrowIfCancellationRequested();
-			await using var output = Create(temp);
+			await using var owned = writer == null ? Create(temp) : null;
+			var output = writer ?? owned;
 			if (!hash)
 			{
 				await input.CopyToAsync(output, Block, token).ConfigureAwait(false);

@@ -52,14 +52,15 @@ namespace FileStorage.Core.Helpers
 		/// <param name="entryName">Name of the entry in the archive (the file id).</param>
 		/// <param name="settings">Compression settings; null — do not compress.</param>
 		/// <param name="logger">Logger of compression errors.</param>
-		public static bool TryCompress(string source, string archive, string entryName, FileCompressionSettings settings, ILocalLogger logger)
+		/// <param name="writer">Optional completed writer for the same temporary file.</param>
+		public static bool TryCompress(string source, string archive, string entryName, FileCompressionSettings settings, ILocalLogger logger, FileStream writer = null)
 		{
 			if (settings == null || !settings.Enabled)
 				return false;
 
 			try
 			{
-				var length = new FileInfo(source).Length;
+				var length = writer?.Length ?? new FileInfo(source).Length;
 				if (length < settings.MinSize || length > settings.MaxSize || !IsCompressible(source, settings))
 					return false;
 
@@ -68,7 +69,7 @@ namespace FileStorage.Core.Helpers
 				{
 					var entry = zip.CreateEntry(entryName, settings.Level);
 					using (var entryStream = entry.Open())
-					using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81920))
+					using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, writer == null ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete, 81920))
 					{
 						input.CopyTo(entryStream);
 					}

@@ -79,12 +79,10 @@ namespace FileStorage.Core
 				var tempFileName = Path.Combine(fileInfo.Directory.FullName, Guid.NewGuid() + ".tmp");
 				try
 				{
-					using (var outstream = File.Open(tempFileName, FileMode.Create, FileAccess.Write))
-					{
-						StreamHelper.CopyStream(stream, outstream);
-						outstream.Close();
-					}
-					MoveFile(fileName, tempFileName, fileInfo);
+					using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(tempFileName, asyncIO: false) : null;
+					using (var fallback = writer == null ? File.Open(tempFileName, FileMode.CreateNew, FileAccess.Write) : null)
+						StreamHelper.CopyStream(stream, writer ?? fallback);
+					MoveFile(fileName, tempFileName, fileInfo, writer: writer);
 				}
 				catch
 				{
@@ -97,53 +95,9 @@ namespace FileStorage.Core
 			}
 		}
 
-		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, bool contentAddressed = false, (bool Same, bool Compressed)? prepared = null)
-		{
-			var length = new FileInfo(filenameFrom).Length;
-			var target = new FileInfo(fileNameTo);
-			var archiveTo = FileArchive.GetArchiveName(fileNameTo);
-			// Если id — это хеш содержимого (SaveAsHash), файл с тем же id и размером уже тот же самый:
-			// побайтное сравнение (чтение обоих файлов целиком) не нужно. Для явного id сравниваем содержимое.
-			var sameFile = (contentAddressed || prepared?.Same != false) && target.Exists && target.Length == length &&
-				(contentAddressed || prepared?.Same == true || StreamHelper.FilesAreEqual(fileNameTo, filenameFrom));
-			// сохранённый ранее файл мог быть сжат: для хеша содержимого достаточно сравнить размер
-			var sameArchive = contentAddressed && !target.Exists && _fileStorageVirtual.Exists(archiveTo) && FileArchive.GetLength(archiveTo) == length;
-			if (sameFile || sameArchive)
-			{
-				// такой же файл уже сохранён (например, повторный SaveAsHash) — перезаписывать не нужно
-				_fileStorageVirtual.Delete(filenameFrom);
-				_fileStorageVirtual.Add(sameFile ? fileNameTo : archiveTo);
-				return;
-			}
-			if (!TryMoveCompressed(fileNameTo, filenameFrom, fileInfo.Name, prepared?.Compressed))
-			{
-				// File.Move перезаписывает существующий файл. Раньше новое содержимое того же размера молча
-				// выбрасывалось, а если кеш считал файл существующим, а на диске его не было, данные терялись.
-				_fileStorageVirtual.Move(filenameFrom, fileNameTo);
-				// архив предыдущей версии файла больше не нужен
-				DeleteArchive(fileNameTo);
-			}
-			_log.Write(EventType.FileSave, fileInfo.Name, length, null);
-		}
-
-		/// <summary>
-		/// Сохраняет файл архивом "&lt;id&gt;.zip", если его тип хорошо сжимается (см. настройку Compression).
-		/// </summary>
-		/// <returns>false — файл не сжат и остаётся во временном файле</returns>
-		private bool TryMoveCompressed(string fileNameTo, string filenameFrom, string id, bool? prepared)
-		{
-			var archiveFrom = filenameFrom + FileArchive.Extension + ".tmp";
-			if (!(prepared ?? FileArchive.TryCompress(filenameFrom, archiveFrom, id, _settings.Compression, _localLogger)))
-				return false;
-
-			// Сначала архив встаёт на место, затем удаляется прежняя версия без сжатия.
-			// Если процесс прервётся между ними, останется прежняя версия: несжатый файл читается первым.
-			_fileStorageVirtual.Move(archiveFrom, FileArchive.GetArchiveName(fileNameTo));
-			if (_fileStorageVirtual.Exists(fileNameTo))
-				_fileStorageVirtual.Delete(fileNameTo);
-			_fileStorageVirtual.Delete(filenameFrom);
-			return true;
-		}
+		private void MoveFile(string fileNameTo, string filenameFrom, FileInfo fileInfo, bool contentAddressed = false, FileStream writer = null) =>
+			FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+				fileNameTo, filenameFrom, fileInfo.Name, null, contentAddressed, null, default, writer).GetAwaiter().GetResult();
 
 		private void DeleteArchive(string fileName)
 		{
@@ -894,9 +848,11 @@ namespace FileStorage.Core
 			{
 				string id;
 				long length;
+				using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(tempFileName, asyncIO: false) : null;
 				using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1))
-				using (var output = new FileStream(tempFileName, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920))
+				using (var fallback = writer == null ? new FileStream(tempFileName, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920) : null)
 				{
+					var output = writer ?? fallback;
 					var buffer = ArrayPool<byte>.Shared.Rent(81920);
 					try
 					{
@@ -916,7 +872,7 @@ namespace FileStorage.Core
 				}
 
 				var fileName = GetFullFileName(id, true);
-				MoveFile(fileName, tempFileName, new FileInfo(fileName), true);
+				MoveFile(fileName, tempFileName, new FileInfo(fileName), true, writer);
 				return new FileToken(id, id, length);
 			}
 			finally

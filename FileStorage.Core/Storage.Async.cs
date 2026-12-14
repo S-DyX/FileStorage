@@ -17,31 +17,38 @@ namespace FileStorage.Core
 
 		// The HTTP session owns the staged file until MoveFile consumes it.
 		internal Task PublishArrayAsync(string temp, string id, string session, Action<long> reserveArchive,
-			UploadHeader header, CancellationToken token) =>
-			TcpUploads.PublishArrayAsync(GetTempFileName(GetFullFileName(id, true), session), temp, header,
-				(source, hint) => PublishHttpAsync(source, id, reserveArchive, hint, token), token);
-
-		internal async Task PublishHttpAsync(string temp, string id, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
+			UploadHeader header, CancellationToken token)
 		{
 			var path = GetFullFileName(id, true);
+			return TcpUploads.PublishArrayAsync(GetTempFileName(path, session), temp, header,
+				(source, hint) => PublishPreparedHttpAsync(source, path, reserveArchive, hint, token), token);
+		}
+
+		internal Task PublishHttpAsync(string temp, string id, Action<long> reserveArchive, UploadHeader header, CancellationToken token) =>
+			PublishPreparedHttpAsync(temp, GetFullFileName(id, true), reserveArchive, header, token);
+
+		private async Task PublishPreparedHttpAsync(string temp, string path, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
+		{
 			var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
 				token, header: header, reserveArchive: reserveArchive).ConfigureAwait(false);
 			token.ThrowIfCancellationRequested();
-			MoveFile(path, temp, new FileInfo(path), prepared: prepared);
+			await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+				path, temp, Path.GetFileName(path), null, false, prepared, token, header.Writer).ConfigureAwait(false);
 		}
 
 		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
 		{
 			var path = GetFullFileName(request.Id);
 			var temp = GetTempFileName(path, request.SessionId);
-			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, async header =>
+			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, _settings.Compression, async header =>
 			{
 				try
 				{
 					var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
 						token, header: header).ConfigureAwait(false);
 					token.ThrowIfCancellationRequested();
-					MoveFile(path, temp, new FileInfo(path), prepared: prepared);
+					await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+						path, temp, Path.GetFileName(path), null, false, prepared, token, header.Writer).ConfigureAwait(false);
 				}
 				finally { FileArchive.TryDelete(temp + FileArchive.Extension + ".tmp"); }
 			}, token);
@@ -54,6 +61,12 @@ namespace FileStorage.Core
 		/// <summary>Сохраняет массив без копирования в промежуточный массив.</summary>
 		public async Task SaveAsync(byte[] data, string id, CancellationToken cancellationToken = default)
 		{
+			ArgumentNullException.ThrowIfNull(data);
+			cancellationToken.ThrowIfCancellationRequested();
+			if (OperatingSystem.IsWindows() && _fileStorageVirtual is FileStorageVirtual &&
+				await FilePublication.TrySaveArrayAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+					GetFullFileName(id, true), null, data, cancellationToken).ConfigureAwait(false))
+				return;
 			using var input = new MemoryStream(data, writable: false);
 			await SaveAsync(input, id, cancellationToken).ConfigureAwait(false);
 		}
@@ -84,17 +97,18 @@ namespace FileStorage.Core
 			var temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
 			try
 			{
-				var digest = await AsyncDisk.StageAsync(input, temp, hash, cancellationToken).ConfigureAwait(false);
+				await using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(temp) : null;
+				var digest = await AsyncDisk.StageAsync(input, temp, hash, cancellationToken, writer).ConfigureAwait(false);
 				if (hash)
 				{
 					id = digest;
 					path = GetFullFileName(id, true);
 				}
-				var length = new FileInfo(temp).Length;
-				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, hash).ConfigureAwait(false);
+				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, hash, new UploadHeader { Writer = writer }).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
-				MoveFile(path, temp, new FileInfo(path), hash, prepared);
-				return new FileToken(id, id, length);
+				await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+					path, temp, Path.GetFileName(path), null, hash, prepared, cancellationToken, writer).ConfigureAwait(false);
+				return new FileToken(id, id, prepared.Length);
 			}
 			finally
 			{
@@ -128,17 +142,23 @@ namespace FileStorage.Core
 
 		// The HTTP session owns the staged file until MoveFile consumes it.
 		internal Task PublishArrayAsync(string temp, FolderStorageInfo info, string session, Action<long> reserveArchive,
-			UploadHeader header, CancellationToken token) =>
-			TcpUploads.PublishArrayAsync(GetTempFileName(GetFullFileName(info, true), session), temp, header,
-				(source, hint) => PublishHttpAsync(source, info, reserveArchive, hint, token), token);
-
-		internal async Task PublishHttpAsync(string temp, FolderStorageInfo info, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
+			UploadHeader header, CancellationToken token)
 		{
 			var path = GetFullFileName(info, true);
+			return TcpUploads.PublishArrayAsync(GetTempFileName(path, session), temp, header,
+				(source, hint) => PublishPreparedHttpAsync(source, path, info, reserveArchive, hint, token), token);
+		}
+
+		internal Task PublishHttpAsync(string temp, FolderStorageInfo info, Action<long> reserveArchive, UploadHeader header, CancellationToken token) =>
+			PublishPreparedHttpAsync(temp, GetFullFileName(info, true), info, reserveArchive, header, token);
+
+		private async Task PublishPreparedHttpAsync(string temp, string path, FolderStorageInfo info, Action<long> reserveArchive, UploadHeader header, CancellationToken token)
+		{
 			var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
 				token, header: header, reserveArchive: reserveArchive).ConfigureAwait(false);
 			token.ThrowIfCancellationRequested();
-			MoveFile(path, temp, new FileInfo(path), info, prepared: prepared);
+			await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+				path, temp, Path.GetFileName(path), info.FolderId, false, prepared, token, header.Writer).ConfigureAwait(false);
 		}
 
 		internal ValueTask SaveTcpBlockAsync(SaveFileRequest request, CancellationToken token)
@@ -146,14 +166,15 @@ namespace FileStorage.Core
 			var info = new FolderStorageInfo { FileId = request.Id, FolderId = request.FolderId };
 			var path = GetFullFileName(info);
 			var temp = GetTempFileName(path, request.SessionId);
-			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, async header =>
+			return TcpUploads.AppendAsync(path, temp, request, _fileStorageVirtual, _settings.Compression, async header =>
 			{
 				try
 				{
 					var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger,
 						token, header: header).ConfigureAwait(false);
 					token.ThrowIfCancellationRequested();
-					MoveFile(path, temp, new FileInfo(path), info, prepared: prepared);
+					await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+						path, temp, Path.GetFileName(path), info.FolderId, false, prepared, token, header.Writer).ConfigureAwait(false);
 				}
 				finally { FileArchive.TryDelete(temp + FileArchive.Extension + ".tmp"); }
 			}, token);
@@ -166,6 +187,12 @@ namespace FileStorage.Core
 		/// <summary>Сохраняет массив без копирования в промежуточный массив.</summary>
 		public async Task SaveAsync(byte[] data, FolderStorageInfo info, CancellationToken cancellationToken = default)
 		{
+			ArgumentNullException.ThrowIfNull(data);
+			cancellationToken.ThrowIfCancellationRequested();
+			if (OperatingSystem.IsWindows() && _fileStorageVirtual is FileStorageVirtual &&
+				await FilePublication.TrySaveArrayAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+					GetFullFileName(info, true), info.FolderId, data, cancellationToken).ConfigureAwait(false))
+				return;
 			using var input = new MemoryStream(data, writable: false);
 			await SaveAsync(input, info, cancellationToken).ConfigureAwait(false);
 		}
@@ -181,12 +208,13 @@ namespace FileStorage.Core
 			var temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
 			try
 			{
-				await AsyncDisk.StageAsync(input, temp, false, cancellationToken).ConfigureAwait(false);
-				var length = new FileInfo(temp).Length;
-				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken).ConfigureAwait(false);
+				await using var writer = _fileStorageVirtual is FileStorageVirtual ? WindowsRename.TryOpenWriter(temp) : null;
+				await AsyncDisk.StageAsync(input, temp, false, cancellationToken, writer).ConfigureAwait(false);
+				var prepared = await AsyncDisk.PrepareAsync(path, temp, _settings.Compression, _localLogger, cancellationToken, header: new UploadHeader { Writer = writer }).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
-				MoveFile(path, temp, new FileInfo(path), info, false, prepared);
-				return new FileToken(info.FileId, info.FileId, length);
+				await FilePublication.PublishAsync(_fileStorageVirtual, _log, _settings.Compression, _localLogger,
+					path, temp, Path.GetFileName(path), info.FolderId, false, prepared, cancellationToken, writer).ConfigureAwait(false);
+				return new FileToken(info.FileId, info.FileId, prepared.Length);
 			}
 			finally
 			{

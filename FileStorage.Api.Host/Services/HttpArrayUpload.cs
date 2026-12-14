@@ -34,10 +34,12 @@ namespace FileStorage.Api.Host.Services
             {
                 Reserve(state, length);
                 UploadHeader? header;
+                await using var writer = WindowsRename.TryOpenWriter(part);
                 using (UploadMetrics.Measure(UploadMetrics.Stage))
-                await using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write,
-                    FileShare.None, 1, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                await using (var fallback = writer == null ? new FileStream(part, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 1, FileOptions.Asynchronous | FileOptions.SequentialScan) : null)
                 {
+                    var output = writer ?? fallback;
                     touched = true;
                     header = await CopyArray(request.Body, output, length, hash, token);
                 }
@@ -51,7 +53,7 @@ namespace FileStorage.Api.Host.Services
                     waiting.Dispose();
                     using var publishing = UploadMetrics.Measure(UploadMetrics.Publish);
                     bool archive = false;
-                    await publish(part, session, bytes => { Reserve(state, bytes); archive = true; }, header.Value, token);
+                    await publish(part, session, bytes => { Reserve(state, bytes); archive = true; }, header.Value with { Writer = writer }, token);
                     touched = archive;
                     return new OkResult();
                 }

@@ -30,8 +30,20 @@ namespace FileStorage.Core.Helpers
 		/// </summary>
 		public static bool FilesAreEqual(string fileName1, string fileName2)
 		{
+			static FileStream OpenComparison(string path)
+			{
+				for (int attempt = 0; ; attempt++)
+				{
+					try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
+					catch (Exception ex) when (WindowsRename.Retry(ex, attempt))
+					{
+						PublicationMetrics.Count(PublicationMetrics.CompareRetries);
+						System.Threading.Thread.Sleep(2 << attempt);
+					}
+				}
+			}
 			const int blockSize = 64 * 1024;
-			using (var stream1 = new FileStream(fileName1, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
+			using (var stream1 = OpenComparison(fileName1))
 			using (var stream2 = new FileStream(fileName2, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
 			{
 				if (stream1.Length != stream2.Length)

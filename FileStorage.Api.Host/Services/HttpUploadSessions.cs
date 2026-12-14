@@ -28,6 +28,7 @@ namespace FileStorage.Api.Host.Services
             public bool Busy, Recovered, CleanupPending;
             public long Reserved;
             public int Slot = -1;
+            public int Pair = -1, Active = 1, Dirty = -1;
             public Checkpoint Saved;
         }
 
@@ -197,7 +198,7 @@ namespace FileStorage.Api.Host.Services
                         ? saved.FirstHash == hash && saved.FirstLength == length && saved.FirstFinal == final
                         : saved.LastStart == offset && saved.LastHash == hash && offset + length == saved.Offset && saved.Complete == final;
                     if (!same) return new ConflictResult();
-                    if (await CopyBlock(request.Body, null, length, token) != hash) return new UnprocessableEntityResult();
+                    if (!await CopyBlock(request.Body, null, length, hash, token)) return new UnprocessableEntityResult();
                     return Receipt(saved);
                 }
                 if (saved?.Complete == true || offset != (saved?.Offset ?? 0) || previous != (saved?.Chain ?? "") ||
@@ -219,10 +220,14 @@ namespace FileStorage.Api.Host.Services
                 var next = new Checkpoint(offset + length, offset, Chain(previous, hash), hash,
                     saved?.FirstHash ?? hash, saved?.FirstLength ?? (int)length, saved?.FirstFinal ?? final,
                     final, DateTime.UtcNow + _ttl);
-                UploadHeader header = default;
                 stage = "open";
-                await using (var file = await OpenPartAsync(part, offset, small, token))
+                // Keep only the final writer through checkpoint and publication. On failure it
+                // is disposed before Finish truncates the part to the last acknowledged offset.
+                await using var writer = final && !small ? WindowsRename.TryOpenWriter(part, offset != 0) : null;
+                var header = new UploadHeader { Writer = writer };
+                await using (var fallback = writer == null ? await OpenPartAsync(part, offset, small, token) : null)
                 {
+                    var file = writer ?? fallback;
                     if (file.Length != offset) return new ConflictResult();
                     touched = true;
                     stage = "copy";
@@ -242,13 +247,17 @@ namespace FileStorage.Api.Host.Services
                     }
                     else
                     {
-                        if (await CopyBlock(request.Body, file, length, token) != hash) return new UnprocessableEntityResult();
-                        file.Flush(true);
+                        using (UploadMetrics.Measure(UploadMetrics.BlockCopy))
+                        {
+                            if (!await CopyBlock(request.Body, file, length, hash, token)) return new UnprocessableEntityResult();
+                        }
+                        stage = "flush";
+                        await FlushDataAsync(file, token);
                     }
                 }
 
                 stage = "checkpoint";
-                if (!small) Save(path, next);
+                if (!small) await CommitCheckpoint(key, path, state, next);
                 if (final)
                 {
                     stage = "publish";
@@ -265,11 +274,13 @@ namespace FileStorage.Api.Host.Services
                 state.Saved = next;
                 return Receipt(next);
             }
-            catch (IOException ex) when (IsSharingViolation(ex))
+            // Windows can report access denied when replacing a locked .json.
+            catch (Exception ex) when ((ex is IOException io && IsSharingViolation(io)) ||
+                (stage == "checkpoint" && WindowsRename.Retry(ex, 0)))
             {
                 if (request.HttpContext.RequestServices.GetService(typeof(ILogger<HttpUploadSessions>))
                     is ILogger<HttpUploadSessions> logger)
-                    logger.LogWarning("HTTP upload sharing violation at {Stage}, offset {Offset}, HRESULT {Code}, trace {Trace}",
+                    logger.LogWarning("HTTP upload file conflict at {Stage}, offset {Offset}, HRESULT {Code}, trace {Trace}",
                         stage, offset, ex.HResult, request.HttpContext.TraceIdentifier);
                 // The client may retry this exact block. Never repeat the publication here.
                 return new StatusCodeResult(StatusCodes.Status503ServiceUnavailable);
@@ -285,6 +296,22 @@ namespace FileStorage.Api.Host.Services
                 if (entered) _smallWrites.Release();
                 Finish(key, state, saved, touched, archive);
             }
+        }
+
+        // Bound synchronous disk waits per storage root. Queued requests do not
+        // occupy a worker, and cancellation before the flush rolls back the block.
+        private readonly SemaphoreSlim _flushSlots = new(Limit("FlushParallel", 8, 512));
+
+        private async ValueTask FlushDataAsync(FileStream file, CancellationToken token)
+        {
+            var waiting = UploadMetrics.Measure(UploadMetrics.FlushWait);
+            await _flushSlots.WaitAsync(token);
+            try
+            {
+                waiting.Dispose();
+                using (UploadMetrics.Measure(UploadMetrics.Flush)) file.Flush(true);
+            }
+            finally { _flushSlots.Release(); }
         }
 
         private static bool IsSharingViolation(IOException ex) =>
@@ -330,25 +357,72 @@ namespace FileStorage.Api.Host.Services
             return Convert.ToHexString(SHA256.HashData(buffer.AsSpan(0, length))) == hash;
         }
 
-        private async Task<string> CopyBlock(Stream input, Stream output, long remaining, CancellationToken token)
+        // Bound the extra working set even when the server accepts hundreds of
+        // uploads. Slow request bodies cannot hold up unrelated sessions.
+        private static readonly SemaphoreSlim LargeBuffers = new(8, 8);
+        private const int ChunkSize = 128 * 1024;
+        private static readonly ArrayPool<byte> BlockBuffers = ArrayPool<byte>.Create(2 * ChunkSize, 8);
+
+        private async Task<bool> CopyBlock(Stream input, Stream output, long remaining, string expected, CancellationToken token)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var buffer = ArrayPool<byte>.Shared.Rent(65536);
+            bool large = output != null && remaining > 65536 && LargeBuffers.Wait(0);
+            var pool = large ? BlockBuffers : ArrayPool<byte>.Shared;
+            ValueTask pending = default;
+            int start = 0;
+            byte[] buffer = null;
             try
             {
+                int capacity = (int)Math.Min(remaining, large ? ChunkSize : 65536);
+                buffer = pool.Rent(large ? 2 * capacity : capacity);
                 using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 while (remaining > 0)
                 {
-                    timeout.CancelAfter(TimeSpan.FromSeconds(_idle));
-                    int count = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(remaining, 65536)), timeout.Token);
-                    if (count == 0) throw new EndOfStreamException();
-                    sha.AppendData(buffer, 0, count);
-                    if (output != null) await output.WriteAsync(buffer.AsMemory(0, count), timeout.Token);
+                    int count = (int)Math.Min(remaining, capacity);
+                    var chunk = buffer.AsMemory(start, count);
+                    for (int filled = 0; filled < count;)
+                    {
+                        timeout.CancelAfter(TimeSpan.FromSeconds(_idle));
+                        int n = await input.ReadAsync(chunk.Slice(filled), timeout.Token);
+                        if (n == 0) throw new EndOfStreamException();
+                        filled += n;
+                    }
+                    sha.AppendData(chunk.Span);
                     remaining -= count;
+                    // A corrupt final chunk must not reach the file or the flush queue.
+                    if (remaining == 0 && Convert.ToHexString(sha.GetHashAndReset()) != expected) return false;
+                    if (output != null)
+                    {
+                        // One outstanding write, never reuse its half until it completes.
+                        var previous = pending;
+                        pending = default;
+                        await previous;
+                        timeout.CancelAfter(TimeSpan.FromSeconds(_idle));
+                        if (large && remaining != 0)
+                        {
+                            pending = WriteChunkAsync(output, chunk, timeout.Token);
+                            start = capacity - start;
+                        }
+                        else await WriteChunkAsync(output, chunk, timeout.Token);
+                    }
                 }
-                return Convert.ToHexString(sha.GetHashAndReset());
+                return true;
             }
-            finally { ArrayPool<byte>.Shared.Return(buffer); }
+            finally
+            {
+                try { await pending; }
+                finally
+                {
+                    if (buffer != null) pool.Return(buffer);
+                    if (large) LargeBuffers.Release();
+                }
+            }
+        }
+
+        private static async ValueTask WriteChunkAsync(Stream output, ReadOnlyMemory<byte> chunk, CancellationToken token)
+        {
+            using (UploadMetrics.Measure(UploadMetrics.BlockWrite))
+                await output.WriteAsync(chunk, token);
         }
     }
 }

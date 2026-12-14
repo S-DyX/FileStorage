@@ -17,6 +17,15 @@ namespace FileStorage.Api.Host.Services
         internal static readonly Histogram<double> WriteWait = Duration("write_wait");
         internal static readonly Histogram<double> Publish = Duration("large_publish");
 
+        internal static readonly Histogram<double> BlockCopy = Duration("block_copy");
+        internal static readonly Histogram<double> FlushWait = Duration("block_flush_wait");
+        internal static readonly Histogram<double> BlockWrite = Duration("block_write");
+        internal static readonly Histogram<double> Flush = Duration("block_flush");
+        internal static readonly Histogram<double> Checkpoint = Duration("checkpoint");
+
+        internal static readonly Histogram<double> GroupFlush = Duration("group_flush");
+        internal static readonly Counter<long> GroupRecords = Meter.CreateCounter<long>("group_records");
+
         private static Histogram<double> Duration(string name) => Meter.CreateHistogram<double>(name, "ms");
 
         internal static Timing Measure(Histogram<double> metric) => metric.Enabled ? new Timing(metric) : default;

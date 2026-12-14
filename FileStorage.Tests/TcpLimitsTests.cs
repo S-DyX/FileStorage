@@ -156,11 +156,38 @@ public partial class ResourceTests
     }
 
     [Fact]
-    public async Task LargeWritesShareOneHandlePerConnectionAndCloseBeforeCommit()
+    public async Task LockedTcpDestinationReleasesWriterAndRollsBackPreExistingPrefix()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await using var server = new TransferServer();
+        using var client = server.Connect(out _);
+        Assert.Equal(ClientType.Write, Block(client, "original", true));
+        var target = server.Files.GetFullName(new string('a', 40), "docs");
+        var prefix = new byte[65536];
+        new Random(25).NextBytes(prefix);
+        File.WriteAllBytes(target + "_old.tmp", prefix);
+        using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(ClientType.Write, Block(client, "owned", bytes: prefix));
+            Assert.Equal(ClientType.InternalServerError, Block(client, "owned", true));
+            Assert.Equal(16, WriterSlots().CurrentCount);
+            Assert.False(File.Exists(target + "_owned.tmp"));
+            Assert.Equal(ClientType.InternalServerError, Block(client, "old", true));
+            Assert.True(prefix.SequenceEqual(File.ReadAllBytes(target + "_old.tmp")));
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(target));
+        }
+        Assert.Equal(ClientType.Write, Block(client, "old", true));
+        Assert.True(prefix.Concat(new byte[] { 1, 2 }).SequenceEqual(File.ReadAllBytes(target)));
+    }
+
+    [Fact]
+    public async Task LargeWritesReleaseRetainedAndReopenedHandlesAfterCommit()
     {
         await using var server = new TransferServer();
         using var client = server.Connect(out var connection);
         var slots = WriterSlots();
+        int moves = 0;
+        using var listener = ObserveWindows("handle_moves", () => Interlocked.Increment(ref moves));
         var data = new byte[65536];
         new Random(84).NextBytes(data);
         Assert.Equal(16, slots.CurrentCount);
@@ -177,6 +204,12 @@ public partial class ResourceTests
         using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) { }
         Assert.Equal(ClientType.Write, Block(client, "second", true));
         Assert.True(data.Concat(new byte[] { 1, 2 }).SequenceEqual(File.ReadAllBytes(path)));
+        // The session suffix can take a folder part beyond MAX_PATH.
+        var folder = new string('b', 40);
+        var session = Guid.NewGuid().ToString("N");
+        Assert.Equal(ClientType.Write, Block(client, session, folder: folder, bytes: data));
+        Assert.Equal(ClientType.Write, Block(client, session, true, folder));
+        if (OperatingSystem.IsWindows()) Assert.Equal(3, moves);
 
         Assert.Equal(ClientType.Write, Block(client, "partial", folder: new string('b', 40), bytes: data));
         Assert.Equal(15, slots.CurrentCount);

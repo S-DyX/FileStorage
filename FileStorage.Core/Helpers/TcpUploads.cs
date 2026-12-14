@@ -1,5 +1,7 @@
 using FileStorage.Core.Contracts;
 using FileStorage.Core.Interfaces;
+using FileStorage.Core.Interfaces.Settings;
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -13,7 +15,9 @@ namespace FileStorage.Core.Helpers
 	// Между командами сохраняем только первые 8 байт и результат определения формата.
 	internal readonly record struct UploadHeader(ulong? Prefix, string Extension, bool Compared = false)
 	{
-		// Only populated while publishing a complete small HTTP upload. TCP never retains a buffer.
+		// Borrowed until publication completes. Never set on pending blocks.
+		internal FileStream Writer { get; init; }
+		internal SafeFileHandle Handle { get; init; }
 		internal ReadOnlyMemory<byte> StagedBytes { get; init; }
 	}
 
@@ -26,6 +30,9 @@ namespace FileStorage.Core.Helpers
 		// При занятости всех мест остаётся обычное открытие на каждый блок.
 		private static readonly SemaphoreSlim WriterSlots = new(16, 16);
 		private volatile FileStream _writer;
+		// FileStream created from a native handle has no usable Name.
+		private string _writerPath;
+		private bool _renameWriter;
 
 		private void CloseWriter()
 		{
@@ -33,6 +40,8 @@ namespace FileStorage.Core.Helpers
 			if (writer == null)
 				return;
 			_writer = null;
+			_writerPath = null;
+			_renameWriter = false;
 			try { writer.Dispose(); }
 			finally { WriterSlots.Release(); }
 		}
@@ -67,11 +76,11 @@ namespace FileStorage.Core.Helpers
 
 		// Синхронный SaveToFile выполняется целиком на вызывающем потоке.
 		internal static void Append(string temporary, SaveFileRequest request, IFileStorageVirtual files, Action commit) =>
-			AppendCore(null, temporary, request, files, commit, null, default).GetAwaiter().GetResult();
+			AppendCore(null, temporary, request, files, commit, null, null, default).GetAwaiter().GetResult();
 
 		internal static ValueTask AppendAsync(string target, string temporary, SaveFileRequest request, IFileStorageVirtual files,
-			Func<UploadHeader, ValueTask> commit, CancellationToken token) =>
-			AppendCore(target, temporary, request, files, null, commit, token);
+			FileCompressionSettings compression, Func<UploadHeader, ValueTask> commit, CancellationToken token) =>
+			AppendCore(target, temporary, request, files, null, commit, compression, token);
 
 		// Share the append lock with savebytes. A verified final block can be moved
 		// directly unless a previous request left a prefix for this session.
@@ -90,6 +99,7 @@ namespace FileStorage.Core.Helpers
 					return;
 				}
 
+				header.Writer?.Dispose();
 				long original = new FileInfo(path).Length;
 				try
 				{
@@ -117,7 +127,7 @@ namespace FileStorage.Core.Helpers
 		}
 
 		private static async ValueTask AppendCore(string target, string temporary, SaveFileRequest request, IFileStorageVirtual files,
-			Action commit, Func<UploadHeader, ValueTask> commitAsync, CancellationToken token)
+			Action commit, Func<UploadHeader, ValueTask> commitAsync, FileCompressionSettings compression, CancellationToken token)
 		{
 			var path = Path.GetFullPath(temporary);
 			var session = request.Uploads;
@@ -134,7 +144,7 @@ namespace FileStorage.Core.Helpers
 					throw new IOException("Too many unfinished uploads on this connection");
 
 				var part = pending ? session._pending[path] : default;
-				bool reuse = pending && Paths.Equals(session._writer?.Name, path);
+				bool reuse = pending && Paths.Equals(session._writerPath, path);
 				// На Windows FileShare.Read не допускает замены или записи до закрытия.
 				if (pending && (!reuse || !OperatingSystem.IsWindows()) && !part.Matches(path))
 				{
@@ -167,6 +177,17 @@ namespace FileStorage.Core.Helpers
 							files.AddDirectory(Path.GetDirectoryName(path), true);
 						header = new UploadHeader(bytes.Length >= 8 ? BitConverter.ToUInt64(bytes.Span) : null,
 							FileSignatureDetector.PrefixExtension(bytes.Span, request.Close), request.Close);
+						if (request.Close && WindowsRename.Eligible(files, compression, bytes.Length, header.Extension))
+						{
+							using var handle = WindowsRename.TryCreate(path, target);
+							if (handle != null)
+							{
+								opened = true;
+								await RandomAccess.WriteAsync(handle, bytes, 0, token).ConfigureAwait(false);
+								await commitAsync(header with { Handle = handle, StagedBytes = bytes }).ConfigureAwait(false);
+								return;
+							}
+						}
 						if (buffered) header = header with { StagedBytes = bytes };
 					}
 					if (create && !request.Close && bytes.Length >= 64 * 1024 &&
@@ -174,7 +195,10 @@ namespace FileStorage.Core.Helpers
 					{
 						try
 						{
-							session._writer = CreatePart(path, FileShare.Read, asyncIO);
+							var native = asyncIO && files is FileStorageVirtual ? WindowsRename.TryOpenWriter(path) : null;
+							session._writer = native ?? CreatePart(path, FileShare.Read, asyncIO);
+							session._writerPath = path;
+							session._renameWriter = native != null;
 							reuse = true;
 						}
 						catch
@@ -184,15 +208,30 @@ namespace FileStorage.Core.Helpers
 						}
 					}
 
+					// When no writer slot was available, reopen only the final owned block.
+					await using var finalWriter = asyncIO && !reuse && pending && part.Created && request.Close &&
+						files is FileStorageVirtual ? WindowsRename.TryOpenWriter(path, resume: true) : null;
 					long length;
-					if (reuse)
+					if (finalWriter != null)
+					{
+						if (finalWriter.Length != part.Length) throw new IOException("Unfinished upload changed on disk");
+						finalWriter.Position = part.Length;
+						opened = true;
+						await finalWriter.WriteAsync(bytes, token).ConfigureAwait(false);
+						length = finalWriter.Position;
+						header = header with { Writer = finalWriter };
+					}
+					else if (reuse)
 					{
 						opened = true;
 						if (asyncIO) await session._writer.WriteAsync(bytes, token).ConfigureAwait(false);
 						else session._writer.Write(bytes.Span);
 						length = session._writer.Position;
 						if (request.Close)
-							session.CloseWriter();
+						{
+							if (session._renameWriter && asyncIO) header = header with { Writer = session._writer };
+							else session.CloseWriter();
+						}
 					}
 					else if (asyncIO)
 					{
@@ -213,6 +252,7 @@ namespace FileStorage.Core.Helpers
 					{
 						if (asyncIO) await commitAsync(header).ConfigureAwait(false);
 						else commit();
+						if (reuse) session.CloseWriter();
 						session?.Forget(path);
 					}
 					else if (session != null)
@@ -227,9 +267,9 @@ namespace FileStorage.Core.Helpers
 					{
 						session?.Forget(path);
 						if (reuse) session.CloseWriter();
-						if (buffered && !create)
+						if (asyncIO && !create && !part.Created)
 						{
-							// Preserve the prefix from a previous savebytes request for retry.
+							// Roll back only the failed append to a pre-existing prefix.
 							RestorePrefix(path, original);
 						}
 						else if (session == null || create || part.Created)
@@ -287,7 +327,7 @@ namespace FileStorage.Core.Helpers
 				{
 					try
 					{
-						bool held = Paths.Equals(_writer?.Name, pair.Key);
+						bool held = Paths.Equals(_writerPath, pair.Key);
 						bool owned = pair.Value.Created && ((held && OperatingSystem.IsWindows()) || pair.Value.Matches(pair.Key));
 						if (held)
 							CloseWriter();
@@ -315,7 +355,7 @@ namespace FileStorage.Core.Helpers
 			{
 				// Сохраняем запись о части до следующего блока, чтобы он
 				// не мог завершить отменённую загрузку без её начала.
-				if (Owners.TryGetValue(path, out var owner) && Paths.Equals(owner._writer?.Name, path))
+				if (Owners.TryGetValue(path, out var owner) && Paths.Equals(owner._writerPath, path))
 					owner.CloseWriter();
 				files.Delete(temporary);
 			}

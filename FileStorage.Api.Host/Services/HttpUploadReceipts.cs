@@ -23,7 +23,9 @@ namespace FileStorage.Api.Host.Services
         private void OpenReceipts()
         {
             _receipts = new FileStream(Path.Combine(_directory, "receipts.v1"), FileMode.OpenOrCreate,
-                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.WriteThrough);
+                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.RandomAccess);
+            _smallCommits = new CommitQueue(_receipts);
+            if (_receipts.Length != 0) _receipts.Flush(true);
             if (_receipts.Length > SlotSize * SlotCount) throw new InvalidDataException("Invalid receipt file size");
             // Scan before Recover removes abandoned .part files. An intent without a move
             // must be invalidated before the corresponding part can be discarded.
@@ -93,18 +95,13 @@ namespace FileStorage.Api.Host.Services
             try
             {
                 EncodeSlot(buffer.AsSpan(0, SlotSize), key, value);
-                await RandomAccess.WriteAsync(_receipts.SafeFileHandle, buffer.AsMemory(0, SlotSize),
-                    state.Slot * SlotSize, token);
+                token.ThrowIfCancellationRequested();
+                await _smallCommits.Commit(state.Slot * SlotSize, buffer);
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
 
-        private void ClearSlot(int slot)
-        {
-            Span<byte> empty = stackalloc byte[SlotSize];
-            empty.Clear();
-            RandomAccess.Write(_receipts.SafeFileHandle, empty, slot * SlotSize);
-        }
+        private void ClearSlot(int slot) => _smallCommits.Clear(slot * SlotSize, SlotSize);
 
         private void ReleaseSlot(Session state)
         {
@@ -119,6 +116,9 @@ namespace FileStorage.Api.Host.Services
 
         private void CloseFiles()
         {
+            _groups?.Dispose();
+            _available.Clear();
+            _oldest.Clear();
             _receipts?.Dispose();
             _lease?.Dispose();
             _free.Clear();

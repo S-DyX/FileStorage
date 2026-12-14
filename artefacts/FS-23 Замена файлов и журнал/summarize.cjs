@@ -20,6 +20,9 @@ for (const name of names) {
         r.connections !== (r.phase === 'end' ? 0 : start.connections)) ||
       end.temp || !end.post || !end.range || end.post !== end.binary ||
       end.post !== end.http_to_tcp || end.range !== end.tcp_to_http) throw Error('Run failed ' + name);
+  if (!done.file_move_count || done.file_move_count !== done.index_update_count ||
+      done.file_move_count !== done.journal_write_count || (!done.moves && done.file_move_count !== done.http_to_tcp + done.tcp_to_http))
+    throw Error('Expected one move, index update and journal event per changed file in ' + name);
   function report(a,b) {
     const delta = k => b[k]-a[k];
     const ms = delta('ms'), posts = delta('http_to_tcp'), tcp = delta('tcp_to_http');
@@ -42,17 +45,12 @@ for (const name of names) {
       stage_ms:avg('large_stage_us',large),publish_ms:avg('large_publish_us',large),
       sha_ms:avg('sha256_us'),tcp_write_ms:delta('tcp_write_ms')/tcp,
       range_ms:delta('http_read_ms')/tcp,tcp_read_ms:delta('tcp_read_ms')/posts});
-    const moves = delta('moves')+delta('folder_moves');
-    Object.assign(out, {
-      server_gc_matched_pct:delta('server_matched_us')/10/ms,
-      client_gc_matched_pct:delta('client_matched_us')/10/ms,
-      server_kernel_ms_pair:delta('server_kernel_ms')/pairs,
-      client_kernel_ms_pair:delta('client_kernel_ms')/pairs,
-      moves, moves_pair:moves/pairs,
-      storage_move_ms:(delta('move_total_us')+delta('folder_move_total_us'))/1000/moves,
-      storage_move_ms_pair:(delta('move_total_us')+delta('folder_move_total_us'))/1000/pairs,
-      deletes:delta('deletes')+delta('folder_deletes')
-    });
+    out.server_kernel_ms_pair = delta('server_kernel_ms')/pairs;
+    for (const stage of ['file_move','index_update','journal_write','journal_batch']) {
+      const n = delta(stage+'_count');
+      out[stage+'_count'] = n;
+      out[stage+'_mean_us'] = n ? delta(stage+'_us')/n : null;
+    }
     if (header) console.log(Object.keys(out).join(','));
     header = false;
     console.log(Object.values(out).map(v=>typeof v==='string'?v:Number.isFinite(v)?+v.toFixed(4):'').join(','));
@@ -60,7 +58,6 @@ for (const name of names) {
   report(start,done);
   const active = rows.filter(r=>r.phase === 'run');
   for (let i=0;i+3<active.length;i+=4) {
-    // Drop the first 15 s after a switch for the alternating run.
-    report(start.moves !== undefined && done.moves > 0 ? active[i] : i?active[i-1]:start,active[i+3]);
+    report(done.moves ? active[i] : i?active[i-1]:start,active[i+3]);
   }
 }

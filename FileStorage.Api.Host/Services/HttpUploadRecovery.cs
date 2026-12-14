@@ -1,5 +1,7 @@
+using FileStorage.Core.Helpers;
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -28,7 +30,7 @@ namespace FileStorage.Api.Host.Services
                 _directory = directory;
                 _lease = new FileStream(Path.Combine(directory, "writer.lock"), FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
-                try { OpenReceipts(); Recover(); }
+                try { OpenReceipts(); OpenGroups(); Recover(); }
                 catch
                 {
                     CloseFiles();
@@ -41,15 +43,32 @@ namespace FileStorage.Api.Host.Services
             }
         }
 
-        private static void Save(string path, Checkpoint value)
+        private static void SaveCheckpoint(string path, Checkpoint value)
         {
-            // A final intent is only valid after .part disappears. Until then recovery
-            // always uses the previous .json, even if the .done write was interrupted.
-            using (var stream = new FileStream(path + (value.Complete ? ".done" : ".new"),
-                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.WriteThrough))
-                stream.Write(JsonSerializer.SerializeToUtf8Bytes(value));
-            if (!value.Complete) File.Move(path + ".new", path + ".json", true);
+            // The payload is durable before we create its receipt. Flush the complete
+            // metadata file once, before committing .json or publishing the payload.
+            using var timing = UploadMetrics.Measure(UploadMetrics.Checkpoint);
+            var source = path + (value.Complete ? ".done" : ".new");
+            var target = path + ".json";
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(value);
+            using (var native = !value.Complete && WindowsRename.Supports(target)
+                ? WindowsRename.TryOpenWriter(source, asyncIO: false) : null)
+            using (var fallback = native == null ? new FileStream(source, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None, 1) : null)
+            {
+                var stream = native ?? fallback;
+                stream.Write(bytes);
+                stream.Flush(true);
+                if (value.Complete || (native != null && WindowsRename.Rename(native.SafeFileHandle, target))) return;
+            }
+            File.Move(source, target, true);
         }
+
+        private static bool ValidCheckpoint(Checkpoint value) =>
+            value != null && value.Expires > DateTime.UtcNow &&
+            value.FirstLength > 0 && value.FirstLength <= 16 * MiB && value.Offset >= value.FirstLength &&
+            value.LastStart >= 0 && value.LastStart < value.Offset && value.Offset - value.LastStart <= 16 * MiB &&
+            value.Chain?.Length == 64 && value.FirstHash?.Length == 64 && value.LastHash?.Length == 64;
 
         private static Checkpoint Read(string path, bool complete)
         {
@@ -59,12 +78,7 @@ namespace FileStorage.Api.Host.Services
                 using var stream = File.OpenRead(path);
                 if (stream.Length > 4096) return null;
                 var value = JsonSerializer.Deserialize<Checkpoint>(stream);
-                if (value == null || value.Complete != complete || value.Expires <= DateTime.UtcNow ||
-                    value.FirstLength <= 0 || value.FirstLength > 16 * MiB || value.Offset < value.FirstLength ||
-                    value.LastStart < 0 || value.LastStart >= value.Offset || value.Offset - value.LastStart > 16 * MiB ||
-                    value.Chain?.Length != 64 || value.FirstHash?.Length != 64 || value.LastHash?.Length != 64)
-                    return null;
-                return value;
+                return ValidCheckpoint(value) && value.Complete == complete ? value : null;
             }
             catch (JsonException) { return null; }
         }
@@ -81,6 +95,7 @@ namespace FileStorage.Api.Host.Services
                 var path = Path.Combine(_directory, key);
                 File.Delete(path + ".new");
                 File.Delete(path + ".part.zip.tmp");
+                if (_sessions.TryGetValue(key, out var group) && group.Pair >= 0) continue;
                 bool exists = File.Exists(path + ".part");
                 var saved = exists ? Read(path + ".json", false) : Read(path + ".done", true);
                 if (saved == null || (exists && new FileInfo(path + ".part").Length < saved.Offset))
@@ -175,6 +190,7 @@ namespace FileStorage.Api.Host.Services
             if (state.Saved == null) return false;
             try
             {
+                RollbackPage(state);
                 CleanWorkspace(Path.Combine(_directory, key), state.Saved);
                 ReleaseReservation(state);
                 state.CleanupPending = false;
@@ -191,18 +207,28 @@ namespace FileStorage.Api.Host.Services
             {
                 if (state.Saved == null)
                 {
+                    ReleasePair(state);
                     ReleaseSlot(state);
                     if (touched || before != null) DeleteFiles(path);
                 }
                 else if (state.Saved != before)
                 {
+                    if (state.Dirty >= 0)
+                    {
+                        state.Active = state.Dirty;
+                        state.Dirty = -1;
+                    }
                     if (state.Saved.Complete)
                     {
-                        if (before != null) File.Delete(path + ".json");
+                        if (before != null && state.Pair < 0) File.Delete(path + ".json");
                         if (archive) File.Delete(path + ".part.zip.tmp");
                     }
                 }
-                else if (touched && !before.Complete) CleanWorkspace(path, before);
+                else if (touched && !before.Complete)
+                {
+                    RollbackPage(state);
+                    CleanWorkspace(path, before);
+                }
                 cleaned = true;
             }
             catch (IOException ex) when (IsSharingViolation(ex))
@@ -230,13 +256,31 @@ namespace FileStorage.Api.Host.Services
             }
         }
 
+        // Cache a bounded selection, not the result of eviction. A replay, expiry or
+        // new upload with the same key can intervene between admissions.
+        private readonly Queue<KeyValuePair<string, Session>> _oldest = new();
+
         private bool MakeRoom()
         {
-            if (_sessions.Count < _pendingLimit + 8192) return true;
-            foreach (var pair in _sessions.Where(p => !p.Value.Busy && p.Value.Saved?.Complete == true)
-                .OrderBy(x => x.Value.Saved.Expires).Take(256).ToArray())
-                Remove(pair.Key, pair.Value);
-            return _sessions.Count < _pendingLimit + 8192;
+            int limit = _pendingLimit + 8192;
+            if (_sessions.Count < limit) return true;
+            bool refreshed = false;
+            while (_sessions.Count >= limit)
+            {
+                if (!_oldest.TryDequeue(out var pair))
+                {
+                    if (refreshed) return false;
+                    refreshed = true;
+                    foreach (var item in _sessions.Where(p => !p.Value.Busy && p.Value.Saved?.Complete == true)
+                        .OrderBy(x => x.Value.Saved.Expires).Take(256))
+                        _oldest.Enqueue(item);
+                    continue;
+                }
+                if (_sessions.TryGetValue(pair.Key, out var current) && current == pair.Value &&
+                    !current.Busy && current.Saved?.Complete == true)
+                    Remove(pair.Key, current);
+            }
+            return true;
         }
 
         private void Remove(string key, Session state)
@@ -244,7 +288,12 @@ namespace FileStorage.Api.Host.Services
             try
             {
                 var path = Path.Combine(_directory, key);
-                if (state.Slot >= 0)
+                if (state.Pair >= 0)
+                {
+                    ReleasePair(state);
+                    if (state.CleanupPending || state.Saved?.Complete != true) DeleteFiles(path);
+                }
+                else if (state.Slot >= 0)
                 {
                     ReleaseSlot(state);
                     if (state.CleanupPending) DeleteFiles(path);

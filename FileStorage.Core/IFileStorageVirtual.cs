@@ -1,4 +1,6 @@
 ﻿using FileStorage.Core.Interfaces;
+using FileStorage.Core.Helpers;
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -136,16 +138,67 @@ namespace FileStorage.Core
 		/// </summary>
 		/// <param name="from">file name</param>
 		/// <param name="to">file name</param>
-		public void Move(string @from, string to)
+		public void Move(string @from, string to) => MoveStaged(@from, to, null);
+
+		internal void MoveStaged(string @from, string to, FileStream writer)
 		{
 			var move = PublicationMetrics.Start(PublicationMetrics.Move);
-			try { File.Move(@from, to, true); }
-			catch (DirectoryNotFoundException) when (File.Exists(@from) && !Directory.Exists(Path.GetDirectoryName(to)))
+			if (writer != null && TryMoveHandle(@from, to, writer.SafeFileHandle, writer, move)) return;
+			for (int attempt = 0; ; attempt++)
 			{
-				// Последний файл мог быть удалён после создания каталога назначения.
-				Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(to)));
-				File.Move(@from, to, true);
+				try { Rename(@from, to); break; }
+				catch (Exception ex) when (WindowsRename.Retry(ex, attempt))
+				{
+					PublicationMetrics.Count(PublicationMetrics.Retries);
+					Thread.Sleep(2 << attempt);
+				}
 			}
+			Moved(@from, to, move);
+		}
+
+		private static void Rename(string source, string target)
+		{
+			try { File.Move(source, target, true); }
+			catch (DirectoryNotFoundException) when (File.Exists(source) && !Directory.Exists(Path.GetDirectoryName(target)))
+			{
+				Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target)));
+				File.Move(source, target, true);
+			}
+		}
+
+		private bool TryMoveHandle(string source, string target, SafeFileHandle handle, FileStream writer, long move)
+		{
+			bool renamed = WindowsRename.Rename(handle, target);
+			// Close before updating the index or falling back to File.Move.
+			if (writer != null) writer.Dispose();
+			else handle.Dispose();
+			if (!renamed) return false;
+			Moved(source, target, move);
+			PublicationMetrics.Count(PublicationMetrics.HandleMoves);
+			return true;
+		}
+
+		internal async ValueTask MoveAsync(string source, string target, SafeFileHandle handle, CancellationToken token, FileStream writer)
+		{
+			var move = PublicationMetrics.Start(PublicationMetrics.Move);
+			token.ThrowIfCancellationRequested();
+			handle ??= writer?.SafeFileHandle;
+			if (handle != null && TryMoveHandle(source, target, handle, writer, move)) return;
+			for (int attempt = 0; ; attempt++)
+			{
+				token.ThrowIfCancellationRequested();
+				try { Rename(source, target); break; }
+				catch (Exception ex) when (WindowsRename.Retry(ex, attempt))
+				{
+					PublicationMetrics.Count(PublicationMetrics.Retries);
+					await Task.Delay(2 << attempt, token).ConfigureAwait(false);
+				}
+			}
+			Moved(source, target, move);
+		}
+
+		private void Moved(string @from, string to, long move)
+		{
 			var moved = move == 0 ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
 			var index = PublicationMetrics.Start(PublicationMetrics.Index);
 			// После Move старое имя уже свободно и может принадлежать новой загрузке.
@@ -192,7 +245,7 @@ namespace FileStorage.Core
 				var key = GetKey(fileName);
 				if (File.Exists(key))
 					File.Delete(key);
-				else if (File.Exists(fileName))
+				else if (key != fileName && File.Exists(fileName))
 					File.Delete(fileName);
 				_files.Remove(key);
 			}

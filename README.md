@@ -291,6 +291,26 @@ verifies SHA-256 and publishes the file. Temporary disk quotas apply. The caller
 still holds the entire array. Check reverse proxy size and timeout limits.
 Use a stream for resumable uploads.
 
+On Windows the built-in stores can publish uncompressed files through the open
+write handle for async byte arrays, synchronous and asynchronous streams,
+hash-based saves and multipart TCP and HTTP uploads. TCP retains up to 16
+writers across blocks and can reopen an owned part for its last block.
+HTTP closes intermediate blocks and keeps the final writer through checkpoint
+and publication. A failed final append can be retried from the confirmed offset.
+Archives and unsupported paths use the ordinary move path.
+A temporary denial of access or sharing/lock violation during comparison open or
+rename allows up to five retries per step (2, 4, 8, 16, 32 ms requested delays).
+Async waits support cancellation before publication. Persistent errors propagate.
+The operation never deletes the destination before replacement. Use one volume
+for atomic rename. Journal flushing is separate from the rename.
+
+The `FileStorage.Core.Publication` meter measures successful publication steps
+in milliseconds. `file_move` measures file replacement including a directory retry,
+`index_update` includes the index lock, and `journal_write` measures event submission.
+`journal_batch` covers writing and closing a batch and can overlap submission.
+An event can remain buffered until a later flush. Counters `handle_moves`,
+`comparison_retries` and `rename_retries` track successful handle renames and retries.
+
 Below 1 MiB the server verifies the exact request length in a pooled buffer.
 If no prior block exists, it compares the bytes with the target before writing.
 Set `FILESTORAGE_HttpUploadArrayParallel` to limit concurrent binary array uploads
@@ -337,6 +357,29 @@ concurrent small upload staging writes (default 2, range 1–512). The overall
 `FILESTORAGE_HttpUploadParallel` limit still applies. The server retries opening
 a temporarily locked file. If contention persists, HTTP 503 allows the same
 block to be retried with its original offset and session ID.
+
+Server 6.0.28 groups durable metadata writes for concurrent HTTP sessions.
+Keep `checkpoints.v1` with the session directory. It uses up to 96 MiB outside
+the payload budget. Two checksummed pages per session protect the last accepted
+prefix. The server waits for the group's disk flush before acknowledging a block.
+Small receipts use a separate queue for `receipts.v1`. Existing JSON sessions
+continue in their original format. By default, new sessions use the shared
+checkpoint file when other requests are active. Set
+`FILESTORAGE_HttpUploadGroupCommit=true` to select it even for a single upload,
+or `false` to use JSON for new sessions. This switch does not change small receipts.
+Older servers cannot restore grouped sessions. Finish them and allow receipts
+to expire before downgrading. The `FileStorage.Http.Upload` meter reports
+`group_records` and `group_flush` (duration in ms, one sample per group).
+
+Server 6.0.29 collects HTTP body fragments into writes of up to 128 KiB.
+Reading the next chunk can overlap one pending disk write.
+At most eight requests per process use larger buffers. Further requests continue
+with 64 KiB buffers. For streamed blocks the server verifies the hash, flushes
+the data to disk, then saves the checkpoint. Small single-block receipts keep
+their write-through path. `FILESTORAGE_HttpUploadFlushParallel` limits concurrent
+data flushes per root (default 8, range 1–512). The `FileStorage.Http.Upload`
+histograms `block_write`, `block_flush_wait` and `block_flush` measure individual
+writes, queue time and disk flushes in ms. Write time is included in `block_copy`.
 
 The built-in client allows 10 seconds for connection, 60 seconds without transfer
 progress and 120 seconds for acknowledgement. The overall timeout is disabled by

@@ -257,17 +257,22 @@ namespace FileStorage.Core.Interfaces
 
 		public void Flush()
 		{
+			long started = 0, finished = 0;
 			lock (_syncSave)
 			{
 				if (_newEvents.Any())
 				{
+					started = PublicationMetrics.Start(PublicationMetrics.Flush);
 					Save(_newEvents, DateTime.UtcNow, trackAppend: true);
+					if (started != 0) finished = System.Diagnostics.Stopwatch.GetTimestamp();
 					_scope?.Commit(_newEvents);
 					_newEvents.Clear();
 					if (_newEvents.Capacity > 8192)
 						_newEvents.TrimExcess();
 				}
 			}
+			// A listener may append another event. Never notify it before clearing the committed batch.
+			PublicationMetrics.Record(PublicationMetrics.Flush, started, finished);
 		}
 
 		private void Check()
@@ -315,13 +320,23 @@ namespace FileStorage.Core.Interfaces
 			_scope = scope;
 		}
 
+		private static FileStream OpenJournal(string path)
+		{
+			// Retry only the open, never a partial append. The monthly directory usually exists.
+			FileStream Open() => new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+			try { return Open(); }
+			catch (DirectoryNotFoundException)
+			{
+				Directory.CreateDirectory(Path.GetDirectoryName(path));
+				return Open();
+			}
+		}
+
 		private void Save(List<EventMessage> items, DateTime date, bool trackAppend = false)
 		{
-			var started = PublicationMetrics.Start(PublicationMetrics.Flush);
 			var fileName = GetFileName(date);
-			Directory.CreateDirectory(Path.GetDirectoryName(fileName));
 			long start, end;
-			using (var stream = new FileStream(fileName, FileMode.Append, FileAccess.Write, FileShare.Read))
+			using (var stream = OpenJournal(fileName))
 			{
 				start = stream.Position;
 				using (var writer = new StreamWriter(stream, Encoding.UTF8, 4096, leaveOpen: true))
@@ -331,8 +346,6 @@ namespace FileStorage.Core.Interfaces
 				}
 				end = stream.Position;
 			}
-
-			PublicationMetrics.Record(PublicationMetrics.Flush, started);
 
 			if (!trackAppend || _scope == null)
 				return;
