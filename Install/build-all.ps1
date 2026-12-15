@@ -1,13 +1,28 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '10.0.1',
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '10.0.2',
     [ValidateSet('docker','deb','rpm','p10','p11')][string[]]$Targets = @('docker','deb','rpm','p10','p11'),
+    [switch]$TestUpgrade,
+    [string]$PreviousDir,
     [string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot/test-api.ps1"
-if (!$OutDir) { $OutDir = Join-Path $root "artefacts/FS-43 Сборка Linux и Docker/$Version" }
+if (!$OutDir) { $OutDir = Join-Path $root "artefacts/FS-44 Обновление пакетов и HealthCheck/$Version" }
+if (!$PreviousDir) { $PreviousDir = Join-Path $root 'artefacts/FS-43 Сборка Linux и Docker/10.0.1' }
+if ($TestUpgrade) {
+    $PreviousDir = (Resolve-Path -LiteralPath $PreviousDir).Path
+    if ([version](Split-Path -Leaf $PreviousDir) -ge [version]$Version) {
+        throw 'Upgrade requires a newer version'
+    }
+    if ((Test-Path -LiteralPath $OutDir) -and (Resolve-Path -LiteralPath $OutDir).Path -eq $PreviousDir) {
+        throw 'Upgrade output cannot overwrite the previous release'
+    }
+}
+if (!$Targets.Count -or @($Targets | Sort-Object -Unique).Count -ne $Targets.Count) {
+    throw 'Select each target only once'
+}
 $outPath = (New-Item -ItemType Directory -Force -Path $OutDir).FullName
 $work = Join-Path $PSScriptRoot ('out/' + [guid]::NewGuid().ToString('N'))
 $publish = Join-Path $work 'publish'
@@ -52,6 +67,16 @@ try {
         $dir = New-Item -ItemType Directory -Force -Path "$outPath/$dest"
         Copy-Item -LiteralPath $result[0].FullName -Destination $dir.FullName -Force
         $files += "$dest/$($result[0].Name)"
+    }
+    if ('docker' -in $Targets) {
+        $compose = "$outPath/docker/docker-compose.yml"
+        (Get-Content "$PSScriptRoot/docker-compose.yml" -Raw).Replace('bsa-filestorage:10.0.2',"bsa-filestorage:$Version") |
+            Set-Content -LiteralPath $compose -Encoding utf8NoBOM
+        Invoke-StorageDocker compose -f $compose config --quiet
+        $files += 'docker/docker-compose.yml'
+    }
+    if ($TestUpgrade) {
+        & "$PSScriptRoot/test-upgrade.ps1" -PreviousDir $PreviousDir -CurrentDir $outPath -Targets $Targets -Version $Version
     }
     $manifest = if ($Targets.Count -eq 5) {'SHA256.txt'} else {"SHA256-$($Targets -join '-').txt"}
     $files | ForEach-Object { "$((Get-FileHash -LiteralPath "$outPath/$_").Hash)  $_" } |

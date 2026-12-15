@@ -22,4 +22,5 @@ RUN chmod 755 FileStorage.Api.Host && mkdir -p /var/bsa/filestorage /var/log/bsa
 EXPOSE 11580 11581
 VOLUME ["/var/bsa/filestorage"]
 USER $APP_UID
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/FileStorage.Api.Host", "--healthcheck"]
 ENTRYPOINT ["/app/FileStorage.Api.Host"]

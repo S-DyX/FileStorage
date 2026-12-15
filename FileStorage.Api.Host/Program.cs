@@ -15,6 +15,11 @@ namespace FileStorage.Api.Host
 	{
 		public static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--healthcheck")
+            {
+                Environment.ExitCode = StorageHealth.CheckContainer().GetAwaiter().GetResult();
+                return;
+            }
             var build = CreateHostBuilder(args).Build();
             Startup.Factory = build.Services;
 			build.Run();

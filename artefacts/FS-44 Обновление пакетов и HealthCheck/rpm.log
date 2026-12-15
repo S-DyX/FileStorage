@@ -1,0 +1,98 @@
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  UpgradeProbe -> D:\Work\FileStorage\Install\UpgradeProbe\bin\Release\net10.0\linux-x64\UpgradeProbe.dll
+  UpgradeProbe -> D:\Work\FileStorage\Install\UpgradeProbe\bin\Release\net10.0\linux-x64\publish\
+rpm 10.0.1 -> 10.0.2 baseline SHA256 22F5E2713FAB5BC13FC70678B7090EEC5FA3E1122E7EAD27D336F3204407731B
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [rpmbase 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#4 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.0s done
+#4 DONE 0.0s
+
+#5 [rpmbase 2/2] RUN dnf install -y systemd shadow-utils libicu && dnf clean all
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:efa0f0d4b8c2eebf7d41e52975e0eb9a687a2140c31c1e2d00cda7ce87a8891f 0.0s done
+#6 exporting config sha256:d1f01e10ad830dfc5ee39fcad2970cf6bdb4650037c3f3650ddb47374d8d78c9 done
+#6 exporting attestation manifest sha256:432d5b44bf2ad0762d8b9854aad5f89314dd96d9c0fc2767ebce352ccf3a25e0
+#6 exporting attestation manifest sha256:432d5b44bf2ad0762d8b9854aad5f89314dd96d9c0fc2767ebce352ccf3a25e0 0.0s done
+#6 exporting manifest list sha256:177a369f4c0bda42973eaf4418f074f1ebbeea42b875f062f27690e81b47c777 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:rpm done
+#6 unpacking to docker.io/library/bsa-filestorage-base:rpm 0.0s done
+#6 DONE 0.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/qsh11hfk97n92is5vp5zwn6hh
+Verifying...                          ########################################
+Preparing...                          ########################################
+Updating / installing...
+bsa-filestorage-10.0.1-1.el9          ########################################
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Journal opened and snapshot present
+0f6679891927342a52def93ae9ec82f5fb2ba53a48c852a3e89701be40bc0eed  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+6d25f38f93eede8bcf516ee134b6fe0f4efe2afb0ea731cfb6b8941a46de6933  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part
+8b1ea6bbbaad4606113f620da25c6f789ee951b2fa921fb9d4c9e362877c6658  /var/bsa/filestorage/upgrade/Log/index.snapshot
+a60f8d3eb8b8fe030e4437b99d370a42b8a7108fd148a6a76204d5730d43fcf0  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+e1e6cc46f093e4b4f70068c47cf6557fbe5802bd177e04657149a36fb42ff922  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+Verifying...                          ########################################
+Preparing...                          ########################################
+Updating / installing...
+bsa-filestorage-10.0.2-1.el9          ########################################
+Cleaning up / removing...
+bsa-filestorage-10.0.1-1.el9          ########################################
+/etc/bsa-filestorage/appsettings.json: OK
+/etc/bsa-filestorage/filestorage.json: OK
+/etc/bsa-filestorage/nlog.config: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+Journal opened and snapshot present
+0f6679891927342a52def93ae9ec82f5fb2ba53a48c852a3e89701be40bc0eed  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+30f6e949f89479a2ca7a002939fc2755f0f42b1a8133fe8993be0879b48d9854  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+3467372f9ecdb0acb2d750ea9c81e68bd29e1ed5a42c8408cc03fcecf495e987  /var/bsa/filestorage/upgrade/Log/202612/202612.log.append
+3a875eb09cb9ec3c2420a3ebc8fe8b53a6c5dc6f7b7f4feea057c885c6d8522d  /var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+461d0383aaa8da06353d8d71c0791ab08f60ddbe458af57b31884c5a67db3f9c  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done
+8b1ea6bbbaad4606113f620da25c6f789ee951b2fa921fb9d4c9e362877c6658  /var/bsa/filestorage/upgrade/Log/index.snapshot
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+warning: /etc/bsa-filestorage/nlog.config saved as /etc/bsa-filestorage/nlog.config.rpmsave
+warning: /etc/bsa-filestorage/filestorage.json saved as /etc/bsa-filestorage/filestorage.json.rpmsave
+warning: /etc/bsa-filestorage/appsettings.json saved as /etc/bsa-filestorage/appsettings.json.rpmsave
+bsa-filestorage: stored files are kept in /var/bsa/filestorage (delete them manually if not needed)
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log.append: OK
+/var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+PASS upgrade rpm configs journal snapshot resume removal

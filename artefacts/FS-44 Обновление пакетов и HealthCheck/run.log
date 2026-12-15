@@ -1,0 +1,1003 @@
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  FileStorage.Core -> D:\Work\FileStorage\FileStorage.Core\bin\Release\net6.0\FileStorage.Core.dll
+  FileStorage.Contracts.Impl -> D:\Work\FileStorage\FileStorage.Contracts.Impl\bin\Release\net6.0\FileStorage.Contracts.Impl.dll
+  FileStorage.Core -> D:\Work\FileStorage\FileStorage.Core\bin\Release\net10.0\FileStorage.Core.dll
+  FileStorage.Api.Host -> D:\Work\FileStorage\FileStorage.Api.Host\bin\Release\net10.0\linux-x64\FileStorage.Api.Host.dll
+  FileStorage.Api.Host -> D:\Work\FileStorage\Install\out\43b96cef5c9e4867a9898295a02b3e32\publish\
+Building docker 10.0.2
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.20kB done
+#1 DONE 0.0s
+
+#2 [context shared] load .dockerignore
+#2 transferring shared: 2B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for mcr.microsoft.com/dotnet/runtime-deps:10.0-noble
+#3 DONE 0.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 422B done
+#4 DONE 0.0s
+
+#5 [final 1/5] FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:e60a649c0a61044645da005dc5bdc92cb987271f1236c5dcbbe6b3b55dca49e9
+#5 resolve mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:e60a649c0a61044645da005dc5bdc92cb987271f1236c5dcbbe6b3b55dca49e9 0.0s done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 transferring context: 211B done
+#6 DONE 0.0s
+
+#7 [context shared] load from client
+#7 transferring shared: 18.68kB 0.0s done
+#7 DONE 0.0s
+
+#8 [final 2/5] WORKDIR /app
+#8 CACHED
+
+#9 [final 3/5] COPY --from=binaries / ./
+#9 CACHED
+
+#10 [final 4/5] COPY Install/config/ ./
+#10 CACHED
+
+#11 [final 5/5] RUN chmod 755 FileStorage.Api.Host && mkdir -p /var/bsa/filestorage /var/log/bsa/FileStorage.Api.Host     && chown "1654" /var/bsa/filestorage /var/log/bsa/FileStorage.Api.Host
+#11 CACHED
+
+#12 exporting to image
+#12 exporting layers done
+#12 exporting manifest sha256:49d7a02f7a348f37ebea9e3a1e8495a1f61a5c1c0de08dbea27ce279372cc369 done
+#12 exporting config sha256:aec4d84ef477bac64067991448cb58f49d0ea35498a506a094587c470dd108e8 done
+#12 exporting attestation manifest sha256:bf66035e931b9b72e74f1cc3d14cd706eccaaf8ae04983b42c7f10ba3780512d 0.0s done
+#12 exporting manifest list sha256:69d458eed1fca55a700afba8c900138757e971e83cd5b764312641984b3f10a4 0.0s done
+#12 naming to docker.io/library/bsa-filestorage:10.0.2 done
+#12 unpacking to docker.io/library/bsa-filestorage:10.0.2
+#12 unpacking to docker.io/library/bsa-filestorage:10.0.2 0.0s done
+#12 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/js5nk0qaipdc59fkc3b7dq41d
+PASS bsa-filestorage:10.0.2 HTTP count=0 live/storage/ready=200 TCP OpenConnection=200 SIGTERM exit=0
+Building deb 10.0.2
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [deb 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#4 DONE 0.1s
+
+#5 [deb 2/2] RUN dpkg-deb --version
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:9ef80218465e5224cc688d52b6d1ecf969b36b5d49bb94bc2830332cfd6712e1 done
+#6 exporting config sha256:b8e8f551af5623fe3f39550e532d74e3717aa3627f64071d013e0d9d1615ea2e done
+#6 exporting attestation manifest sha256:24b0b41e451e11115e2ad9f36807ca5cdc47d7db7c7805ef55d23e427560699c
+#6 exporting attestation manifest sha256:24b0b41e451e11115e2ad9f36807ca5cdc47d7db7c7805ef55d23e427560699c 0.0s done
+#6 exporting manifest list sha256:7c8d378c9544751199be0c98a56f95eec62d41f2ebd21c5f45d4eba6a607beba 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:deb done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:deb 0.0s done
+#6 DONE 0.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/pzfcc38plnl7piya1zmemsigq
+dpkg-deb: building package 'bsa-filestorage' in '/out/bsa-filestorage_10.0.2_amd64.deb'.
+Package: /out/bsa-filestorage_10.0.2_amd64.deb
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [debbase 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#5 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#5 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 35.28MB 4.0s done
+#4 DONE 4.1s
+
+#6 [debbase 2/2] RUN apt-get update && apt-get install -y --no-install-recommends adduser libssl3 libicu72
+#6 CACHED
+
+#7 [deb 1/2] COPY *.deb /tmp/
+#7 DONE 0.1s
+
+#8 [deb 2/2] RUN dpkg -i /tmp/*.deb && dpkg-query -W bsa-filestorage
+#8 0.267 Selecting previously unselected package bsa-filestorage.
+#8 0.271 (Reading database ... 6124 files and directories currently installed.)
+#8 0.271 Preparing to unpack .../bsa-filestorage_10.0.2_amd64.deb ...
+#8 0.278 Unpacking bsa-filestorage (10.0.2) ...
+#8 1.138 Setting up bsa-filestorage (10.0.2) ...
+#8 1.193 Adding group `bsafilestorage' (GID 101) ...
+#8 1.228 Done.
+#8 1.247 Adding system user `bsafilestorage' (UID 100) ...
+#8 1.247 Adding new user `bsafilestorage' (UID 100) with group `bsafilestorage' ...
+#8 1.247 adduser: Warning: The home dir /var/bsa/filestorage you specified can't be accessed: No such file or directory
+#8 1.357 Not creating home directory `/var/bsa/filestorage'.
+#8 1.418 bsa-filestorage	10.0.2
+#8 DONE 1.5s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 3.3s done
+#9 exporting manifest sha256:80da95a5f3f2094e69386f699a3c24dfbe09aa0f2301292537f38c70f5064244 0.0s done
+#9 exporting config sha256:c1df8be8a07adbba19b073495c6c837aa6832aeedd534458f182a90ead2584cb 0.0s done
+#9 exporting attestation manifest sha256:20176ea50d694e6bc018eb20061b4a30092c51dbb485deddb8904fbd674e5895 0.0s done
+#9 exporting manifest list sha256:9db2fb08b133bb9e902c605559f2b94fa9053966d2d1e88cde3fdb483d7ee6eb 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:deb-10.0.2
+#9 naming to docker.io/library/bsa-filestorage-check:deb-10.0.2 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:deb-10.0.2
+#9 unpacking to docker.io/library/bsa-filestorage-check:deb-10.0.2 0.7s done
+#9 DONE 4.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/kvyu0ue08i4wyd1vhbazhneah
+PASS bsa-filestorage-check:deb-10.0.2 HTTP count=0 live/storage/ready=200 TCP OpenConnection=200 SIGTERM exit=0
+Building rpm 10.0.2
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [rpm 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#4 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.0s done
+#4 DONE 0.0s
+
+#5 [rpm 2/2] RUN dnf install -y rpm-build && dnf clean all
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:dfbd154af83691885ac321ff9e2c34af20e34d3c0d2cd30d6ebe0f90175a938c done
+#6 exporting config sha256:1a4d30cbeb9c3878fcd191b8d29e75f6cf1ceb1592f415abf8501575bd90dcd2 done
+#6 exporting attestation manifest sha256:1020d812c6aec8f2cafe920378d629c3a33fe9bbfed56a4019dde29f4558f6cd 0.0s done
+#6 exporting manifest list sha256:b8747acbfae4417264d8dd33eeefe26c1bc00f21b8aef067d91d08db6f8dac6d
+#6 exporting manifest list sha256:b8747acbfae4417264d8dd33eeefe26c1bc00f21b8aef067d91d08db6f8dac6d 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:rpm done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:rpm 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/kq6g98qzg8h6egmnwa1jbiyqm
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%prep): /bin/sh -e /var/tmp/rpm-tmp.TZQZgC
++ umask 022
++ cd /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILD
++ RPM_EC=0
+++ jobs -p
++ exit 0
+Executing(%build): /bin/sh -e /var/tmp/rpm-tmp.zX0S6I
++ umask 022
++ cd /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILD
++ RPM_EC=0
+++ jobs -p
++ exit 0
+Executing(%install): /bin/sh -e /var/tmp/rpm-tmp.1mk0Fe
++ umask 022
++ cd /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILD
++ '[' /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64 '!=' / ']'
++ rm -rf /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64
+++ dirname /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64
++ mkdir -p /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT
++ mkdir /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64
++ mkdir -p /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64
++ cp -a /tmp/tmp.g1YAUzHyXM/stage/. /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64/
++ /usr/lib/rpm/check-buildroot
+Processing files: bsa-filestorage-10.0.2-1.el9.x86_64
+warning: absolute symlink: /opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+warning: absolute symlink: /opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Provides: bsa-filestorage = 10.0.2-1.el9 bsa-filestorage(x86-64) = 10.0.2-1.el9
+Requires(interp): /bin/sh /bin/sh /bin/sh /bin/sh
+Requires(rpmlib): rpmlib(CompressedFileNames) <= 3.0.4-1 rpmlib(FileDigests) <= 4.6.0-1 rpmlib(PayloadFilesHavePrefix) <= 4.0-1
+Requires(pre): /bin/sh shadow-utils
+Requires(post): /bin/sh systemd
+Requires(preun): /bin/sh systemd
+Requires(postun): /bin/sh systemd
+Checking for unpackaged file(s): /usr/lib/rpm/check-files /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64
+Wrote: /tmp/tmp.g1YAUzHyXM/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.2-1.el9.x86_64.rpm
+Executing(%clean): /bin/sh -e /var/tmp/rpm-tmp.0dCUp3
++ umask 022
++ cd /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILD
++ /usr/bin/rm -rf /tmp/tmp.g1YAUzHyXM/rpmbuild/BUILDROOT/bsa-filestorage-10.0.2-1.el9.x86_64
++ RPM_EC=0
+++ jobs -p
++ exit 0
+Package: /out/bsa-filestorage-10.0.2-1.el9.x86_64.rpm
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [rpmbase 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#5 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.0s done
+#5 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 38.25MB 1.5s done
+#4 DONE 1.5s
+
+#6 [rpmbase 2/2] RUN dnf install -y systemd shadow-utils libicu && dnf clean all
+#6 CACHED
+
+#7 [rpm 1/2] COPY *.rpm /tmp/
+#7 DONE 0.1s
+
+#8 [rpm 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.264 Verifying...                          ########################################
+#8 0.422 Preparing...                          ########################################
+#8 0.523 Updating / installing...
+#8 0.523 bsa-filestorage-10.0.2-1.el9          ########################################
+#8 0.975 bsa-filestorage-10.0.2-1.el9.x86_64
+#8 DONE 1.0s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 3.7s done
+#9 exporting manifest sha256:a657ba04c9710451b3473f2bc791026657c96b8928f4ed8987b690e6a0238e50 0.0s done
+#9 exporting config sha256:2a4931e0cb90bb1478dd0f400867b86daec384266f3654e218903940ca08a3e7 0.0s done
+#9 exporting attestation manifest sha256:d50624507a4c560fdfe85e67e4916b41df39cdc496339c349fefc463ed65a01c 0.0s done
+#9 exporting manifest list sha256:c050e6e161828f9617cf9f4007c0379ea85afb3cf20e9fc5b7bda6aecb3ea578
+#9 exporting manifest list sha256:c050e6e161828f9617cf9f4007c0379ea85afb3cf20e9fc5b7bda6aecb3ea578 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:rpm-10.0.2 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:rpm-10.0.2
+#9 unpacking to docker.io/library/bsa-filestorage-check:rpm-10.0.2 0.8s done
+#9 DONE 4.7s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/qymyxkgosktk8bssxwnte6v9y
+PASS bsa-filestorage-check:rpm-10.0.2 HTTP count=0 live/storage/ready=200 TCP OpenConnection=200 SIGTERM exit=0
+Building p10 10.0.2
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [p10 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#4 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.0s done
+#4 DONE 0.0s
+
+#5 [p10 2/2] RUN apt-get update && apt-get install -y rpm-build && useradd -m builder
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:a89c4dfcebe2e9135a2661afbf13e7c889254e3841dbdfc4afd569471da57c63 done
+#6 exporting config sha256:de5d8f2901fd57a3252538cc0f24bf3b42d1547da99e3d19b69d2fd231e3fec0 done
+#6 exporting attestation manifest sha256:6030b65a06b6de885a5edc17d0b4c8c9f23c8fbd7df905f36b7ca0d6f5648084
+#6 exporting attestation manifest sha256:6030b65a06b6de885a5edc17d0b4c8c9f23c8fbd7df905f36b7ca0d6f5648084 0.0s done
+#6 exporting manifest list sha256:df3b27e237c981d2e2cc81d3937bf2a12c3b2332d572db9e2c351e3bf482eb55 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:p10 done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:p10 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/m1uia5ism5m4vmnqg3jz78wyf
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%install): /bin/sh -e /tmp/rpm-tmp.64919
++ umask 022
++ /bin/mkdir -p /tmp/tmp.vL0qa1604M/rpmbuild/BUILD
++ cd /tmp/tmp.vL0qa1604M/rpmbuild/BUILD
++ /bin/chmod -Rf u+rwX -- /tmp/bsa-filestorage-buildroot
++ :
++ /bin/rm -rf -- /tmp/bsa-filestorage-buildroot
++ PATH=/usr/libexec/rpm-build:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ mkdir -p /tmp/bsa-filestorage-buildroot
++ cp -a /tmp/tmp.vL0qa1604M/stage/. /tmp/bsa-filestorage-buildroot/
++ /usr/lib/rpm/brp-alt
+Cleaning files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying and fixing files in /tmp/bsa-filestorage-buildroot (binconfig,pkgconfig,libtool,desktop,gnuconfig)
+Checking contents of files in /tmp/bsa-filestorage-buildroot/ (default)
+Compressing files in /tmp/bsa-filestorage-buildroot (auto)
+Adjusting library links in /tmp/bsa-filestorage-buildroot
+./usr/lib: (from <cmdline>:0)
+056-debuginfo.brp: WARNING: You have 16 stripped ELF objects. Please compile with debugging information!
+056-debuginfo.brp: WARNING: An excerpt from the list of affected files follows:
+  ./opt/bsa-filestorage/FileStorage.Api.Host
+  ./opt/bsa-filestorage/createdump
+  ./opt/bsa-filestorage/libSystem.Globalization.Native.so
+  ./opt/bsa-filestorage/libSystem.IO.Compression.Native.so
+  ./opt/bsa-filestorage/libSystem.Native.so
+  ./opt/bsa-filestorage/libSystem.Net.Security.Native.so
+  ./opt/bsa-filestorage/libSystem.Security.Cryptography.Native.OpenSsl.so
+  ./opt/bsa-filestorage/libclrgc.so
+  ./opt/bsa-filestorage/libclrgcexp.so
+  ./opt/bsa-filestorage/libclrjit.so
+064-verify_elf.brp: ELF verification disabled
+Processing files: bsa-filestorage-10.0.2-alt1.p10
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Finding Requires(pre) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.5m0ICY
+shell.req: /tmp/bsa-filestorage-buildroot/.pre:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: getent groupadd rm systemctl touch useradd
+Finding Requires(post) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.t0bMCZ
+shell.req: /tmp/bsa-filestorage-buildroot/.post:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: rm systemctl
+Finding Requires(preun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.bbx470
+shell.req: /tmp/bsa-filestorage-buildroot/.preun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(postun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing: /bin/sh -e /tmp/rpm-tmp.XHYWHX
+shell.req: /tmp/bsa-filestorage-buildroot/.postun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Requires: libicu69, libssl1.1, glibc-core, libgcc1, libstdc++6, zlib, systemd
+Requires(pre): shadow-utils, glibc-utils, coreutils, /bin/sh
+Requires(post): coreutils, /bin/sh
+Requires(preun): /bin/sh
+Requires(postun): /bin/sh
+Finding debuginfo files (using /usr/lib/rpm/find-debuginfo-files)
+Executing: /bin/sh -e /tmp/rpm-tmp.OlPlH1
+Wrote: /tmp/tmp.vL0qa1604M/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.2-alt1.p10.x86_64.rpm (w2T16.xzdio)
+Package: /out/bsa-filestorage-10.0.2-alt1.p10.x86_64.rpm
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [p10base 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#4 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 39.10MB 1.5s done
+#5 DONE 1.5s
+
+#6 [p10base 2/2] RUN apt-get update && apt-get install -y $(apt-cache search '^libicu[0-9]' | awk 'NR==1 {print $1}') libssl1.1 systemd
+#6 CACHED
+
+#7 [p10 1/2] COPY *.rpm /tmp/
+#7 DONE 0.1s
+
+#8 [p10 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.409 Preparing...                            ################################# [100%]
+#8 0.591 Updating / installing...
+#8 0.591 1: bsa-filestorage-10.0.2-alt1.p10      ################################# [100%]
+#8 4.195 Running /usr/lib/rpm/posttrans-filetriggers
+#8 4.200 bsa-filestorage-10.0.2-alt1.p10.x86_64
+#8 DONE 4.3s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 4.7s done
+#9 exporting manifest sha256:22ab17d303853fe5fa3c9a7e1cf5c48546e751f13f87b96a87f440e0eef95e19 0.0s done
+#9 exporting config sha256:2f658fbbc0c29389f5758eedc4c53f40787fe470f6874f574576fc5c4f47a5f7 0.0s done
+#9 exporting attestation manifest sha256:145c56ea21aeea57d519f90b8177585c39745b84eef7dfd2c25e96b5552e9d59 0.0s done
+#9 exporting manifest list sha256:c855a338a7c03b15086d95eb866f8f00245204a2eae7255266def7ec9084d8de
+#9 exporting manifest list sha256:c855a338a7c03b15086d95eb866f8f00245204a2eae7255266def7ec9084d8de 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:p10-10.0.2 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:p10-10.0.2
+#9 unpacking to docker.io/library/bsa-filestorage-check:p10-10.0.2 0.8s done
+#9 DONE 5.7s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/sx74c3nd7mkql6xd0jjoq990z
+PASS bsa-filestorage-check:p10-10.0.2 HTTP count=0 live/storage/ready=200 TCP OpenConnection=200 SIGTERM exit=0
+Building p11 10.0.2
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 DONE 0.0s
+
+#1 [internal] load build definition from Tools.Dockerfile
+#1 transferring dockerfile: 358B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [p11 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.0s done
+#4 DONE 0.0s
+
+#5 [p11 2/2] RUN apt-get update && apt-get install -y rpm-build && useradd -m builder
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:3f2d12b503e3654e9a92722411841bb7596d82c24ace9e1fc793fa78c6ebd6cb done
+#6 exporting config sha256:9f10d65c49fb6dd874d948ee2a5d604e1445436b0b9595a7f1f38a73f6dbfdf5 done
+#6 exporting attestation manifest sha256:3a78876c161e7944ab7652054deb84342d995f3c8f37a795eca2c2761d6623f0 0.0s done
+#6 exporting manifest list sha256:fa0d8baf1b88e96b3ce0e53702fec95cbd4a4fc9e101853713328dc90c0ddd63
+#6 exporting manifest list sha256:fa0d8baf1b88e96b3ce0e53702fec95cbd4a4fc9e101853713328dc90c0ddd63 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-tools:p11 done
+#6 unpacking to docker.io/library/bsa-filestorage-tools:p11 done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/zg4ayoxd3pt278eg267uild9m
+Building target platforms: x86_64
+Building for target x86_64
+Executing(%install): /bin/sh -e /tmp/rpmb-tmp.EQJnPv
++ umask 022
++ /bin/mkdir -p /tmp/tmp.j0VF8nlfXA/rpmbuild/BUILD
++ cd /tmp/tmp.j0VF8nlfXA/rpmbuild/BUILD
++ /bin/chmod -Rf u+rwX -- /tmp/bsa-filestorage-buildroot
++ :
++ /bin/rm -rf -- /tmp/bsa-filestorage-buildroot
++ PATH=/usr/libexec/rpm-build:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ mkdir -p /tmp/bsa-filestorage-buildroot
++ cp -a /tmp/tmp.j0VF8nlfXA/stage/. /tmp/bsa-filestorage-buildroot/
++ /usr/lib/rpm/brp-alt
+Cleaning files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying and fixing files in /tmp/bsa-filestorage-buildroot (binconfig,pkgconfig,libtool,desktop,gnuconfig)
+Checking contents of files in /tmp/bsa-filestorage-buildroot/ (default)
+Compressing files in /tmp/bsa-filestorage-buildroot (auto)
+Verifying systemd units in /tmp/bsa-filestorage-buildroot
+Adjusting library links in /tmp/bsa-filestorage-buildroot
+./usr/lib: (from <cmdline>:0)
+056-debuginfo.brp: WARNING: You have 16 stripped ELF objects. Please compile with debugging information!
+056-debuginfo.brp: WARNING: An excerpt from the list of affected files follows:
+  ./opt/bsa-filestorage/FileStorage.Api.Host
+  ./opt/bsa-filestorage/createdump
+  ./opt/bsa-filestorage/libSystem.Globalization.Native.so
+  ./opt/bsa-filestorage/libSystem.IO.Compression.Native.so
+  ./opt/bsa-filestorage/libSystem.Native.so
+  ./opt/bsa-filestorage/libSystem.Net.Security.Native.so
+  ./opt/bsa-filestorage/libSystem.Security.Cryptography.Native.OpenSsl.so
+  ./opt/bsa-filestorage/libclrgc.so
+  ./opt/bsa-filestorage/libclrgcexp.so
+  ./opt/bsa-filestorage/libclrjit.so
+064-verify_elf.brp: ELF verification disabled
+Splitting links to aliased files under /{,s}bin in /tmp/bsa-filestorage-buildroot
+Processing files: bsa-filestorage-10.0.2-alt1.p11
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/appsettings.json -> /etc/bsa-filestorage/appsettings.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/filestorage.json -> /etc/bsa-filestorage/filestorage.json
+warning: absolute symlink: /tmp/bsa-filestorage-buildroot/opt/bsa-filestorage/nlog.config -> /etc/bsa-filestorage/nlog.config
+Finding Requires(pre) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.H1tWDO
+shell.req: /tmp/bsa-filestorage-buildroot/.pre:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: getent groupadd rm systemctl touch useradd
+Finding Requires(post) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.7Qy7ps
+shell.req: /tmp/bsa-filestorage-buildroot/.post:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: rm systemctl
+Finding Requires(preun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.dhLLty
+shell.req: /tmp/bsa-filestorage-buildroot/.preun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Finding Requires(postun) (using /usr/lib/rpm/find-scriptlet-requires)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.4gZJZF
+shell.req: /tmp/bsa-filestorage-buildroot/.postun:bsa-filestorage: systemctl not found (skip)
+find-scriptlet-requires: FINDPACKAGE-COMMANDS: systemctl
+Requires: libicu74, libssl3, glibc-core, libgcc1, libstdc++6, zlib, systemd
+Requires(pre): shadow-utils, glibc-utils, coreutils, /bin/sh
+Requires(post): coreutils, /bin/sh
+Requires(preun): /bin/sh
+Requires(postun): /bin/sh
+Finding debuginfo files (using /usr/lib/rpm/find-debuginfo-files)
+Executing(+autodep): /bin/sh -e /tmp/rpmb-autodep.HiTV25
+Wrote: /tmp/tmp.j0VF8nlfXA/rpmbuild/RPMS/x86_64/bsa-filestorage-10.0.2-alt1.p11.x86_64.rpm (w2T16.xzdio)
+Package: /out/bsa-filestorage-10.0.2-alt1.p11.x86_64.rpm
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [p11base 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#5 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.0s done
+#5 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 39.10MB 1.4s done
+#4 DONE 1.4s
+
+#6 [p11base 2/2] RUN apt-get update && apt-get install -y libicu74 libssl3 systemd
+#6 CACHED
+
+#7 [p11 1/2] COPY *.rpm /tmp/
+#7 DONE 0.1s
+
+#8 [p11 2/2] RUN rpm -Uvh /tmp/*.rpm && rpm -q bsa-filestorage
+#8 0.359 Preparing...                            ################################# [100%]
+#8 0.528 Updating / installing...
+#8 0.528 1: bsa-filestorage-10.0.2-alt1.p11      ################################# [100%]
+#8 3.150 Running /usr/lib/rpm/posttrans-filetriggers
+#8 3.154 bsa-filestorage-10.0.2-alt1.p11.x86_64
+#8 DONE 3.2s
+
+#9 exporting to image
+#9 exporting layers
+#9 exporting layers 3.8s done
+#9 exporting manifest sha256:7000718eb8724cebc0ae021d77dcbeedb72a3f004eae0c2f4dfcfb417162e6d0 0.0s done
+#9 exporting config sha256:d757fdd01697505bbb52158c111006b0b5a433d081f3430d165c4cd510f3abf2 0.0s done
+#9 exporting attestation manifest sha256:133e4f24e2ca0d7d28457e8d807f0d0943520bebfd32c7c9fbd8d99520a995be 0.0s done
+#9 exporting manifest list sha256:4b5158ea4d5bdb2f4036a673dab9602f5b4ee317f81a23487903c51865d398fa
+#9 exporting manifest list sha256:4b5158ea4d5bdb2f4036a673dab9602f5b4ee317f81a23487903c51865d398fa 0.0s done
+#9 naming to docker.io/library/bsa-filestorage-check:p11-10.0.2 done
+#9 unpacking to docker.io/library/bsa-filestorage-check:p11-10.0.2
+#9 unpacking to docker.io/library/bsa-filestorage-check:p11-10.0.2 0.7s done
+#9 DONE 4.7s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/gkged6d92bf1j42o9sjp99k70
+PASS bsa-filestorage-check:p11-10.0.2 HTTP count=0 live/storage/ready=200 TCP OpenConnection=200 SIGTERM exit=0
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  UpgradeProbe -> D:\Work\FileStorage\Install\UpgradeProbe\bin\Release\net10.0\linux-x64\UpgradeProbe.dll
+  UpgradeProbe -> D:\Work\FileStorage\Install\UpgradeProbe\bin\Release\net10.0\linux-x64\publish\
+Compose bsa-filestorage:10.0.1 (sha256:0466266e4036f13a7877271df6ca009d49121b09172c458d8c5af9686f7c9f9c) -> 10.0.2
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_data Creating 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_data Creating 
+ Network fs44ee38043f72374cc18232d74a9678b3c3_default Creating 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_logs Creating 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_logs Creating 
+ Network fs44ee38043f72374cc18232d74a9678b3c3_default Creating 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_data Created 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_data Created 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_logs Created 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_logs Created 
+ Network fs44ee38043f72374cc18232d74a9678b3c3_default Created 
+ Network fs44ee38043f72374cc18232d74a9678b3c3_default Created 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Creating 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Created 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Starting 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Started 
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Recreate 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Recreated 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Starting 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Started 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Waiting 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Healthy 
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+PASS Compose healthcheck, volume persistence and resume on recreate
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Stopping 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Stopped 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Removing 
+ Container fs44ee38043f72374cc18232d74a9678b3c3-filestorage-1 Removed 
+ Network fs44ee38043f72374cc18232d74a9678b3c3_default Removing 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_logs Removing 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_data Removing 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_logs Removed 
+ Volume fs44ee38043f72374cc18232d74a9678b3c3_data Removed 
+ Network fs44ee38043f72374cc18232d74a9678b3c3_default Removed 
+deb 10.0.1 -> 10.0.2 baseline SHA256 A53DA684EF97DD10BFBAF0CC68BEA63CC3DB2C0CEBD2EFD40FDECF7320DD825B
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [debbase 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#4 DONE 0.0s
+
+#5 [debbase 2/2] RUN apt-get update && apt-get install -y --no-install-recommends adduser libssl3 libicu72
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:4d0a77caa6ce32abd7604e449109118f99bf3d2b156c5b22f3fe493db8e3813c done
+#6 exporting config sha256:5076ed6986d377add43869f2aafb7ecccb3973fba1438827893a9e5b23a2a971 done
+#6 exporting attestation manifest sha256:c5d55e6c1c9584045e30fd87cb9f9104448d3f3b9221f7b57599aef64debdb78 0.0s done
+#6 exporting manifest list sha256:2a676ea0bf1fdf9e10732280231bf3f77145438b9183f1365a08c2e40c67a413 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:deb done
+#6 unpacking to docker.io/library/bsa-filestorage-base:deb done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/m3zgpypjv8van7f1vc6v3jjhw
+Selecting previously unselected package bsa-filestorage.
+(Reading database ... 6124 files and directories currently installed.)
+Preparing to unpack /old.deb ...
+Unpacking bsa-filestorage (10.0.1) ...
+Setting up bsa-filestorage (10.0.1) ...
+Adding group `bsafilestorage' (GID 101) ...
+Done.
+adduser: Warning: The home dir /var/bsa/filestorage you specified can't be accessed: No such file or directory
+Adding system user `bsafilestorage' (UID 100) ...
+Adding new user `bsafilestorage' (UID 100) with group `bsafilestorage' ...
+Not creating home directory `/var/bsa/filestorage'.
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+504fd1ca0a4ecd043d153288ef9cda58bb40ec9968415f5885e9c56f426056fe  /var/bsa/filestorage/upgrade/Log/index.snapshot
+6d25f38f93eede8bcf516ee134b6fe0f4efe2afb0ea731cfb6b8941a46de6933  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part
+893fb8ab2541fdff1029727864e466f837869190197facc32f8493e4d8f91a6d  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+9c7f9bf0ea2cb9ddb5f9eb5ad57e71a7bdf2c124dad0a54a134a4f0062cfbac8  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+b6a2dd67b9f8e0ba4c411ed5b14cb3e58a735aa551750d7bb29558be7aedd0fc  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+(Reading database ... 6477 files and directories currently installed.)
+Preparing to unpack /new.deb ...
+Unpacking bsa-filestorage (10.0.2) over (10.0.1) ...
+Setting up bsa-filestorage (10.0.2) ...
+/etc/bsa-filestorage/appsettings.json: OK
+/etc/bsa-filestorage/filestorage.json: OK
+/etc/bsa-filestorage/nlog.config: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+3a875eb09cb9ec3c2420a3ebc8fe8b53a6c5dc6f7b7f4feea057c885c6d8522d  /var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+504fd1ca0a4ecd043d153288ef9cda58bb40ec9968415f5885e9c56f426056fe  /var/bsa/filestorage/upgrade/Log/index.snapshot
+9317af66803aa8756d79045aa7bb08f2bcdade8ad35561a1d7c9bc11b8ee3b70  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+9c7f9bf0ea2cb9ddb5f9eb5ad57e71a7bdf2c124dad0a54a134a4f0062cfbac8  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+d77145a3531a7694884fd007d9e4b0d5b45eb29205f4fedfb5ca70adeb9ff65e  /var/bsa/filestorage/upgrade/Log/202612/202612.log.append
+e37db666deb9e70932eb4790c0cfa35b228dc9a0ce7657b9201199f0a0492d32  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+(Reading database ... 6477 files and directories currently installed.)
+Removing bsa-filestorage (10.0.2) ...
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log.append: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+PASS upgrade deb configs journal snapshot resume removal
+rpm 10.0.1 -> 10.0.2 baseline SHA256 22F5E2713FAB5BC13FC70678B7090EEC5FA3E1122E7EAD27D336F3204407731B
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rockylinux:9
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [rpmbase 1/2] FROM docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+#4 resolve docker.io/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 0.0s done
+#4 DONE 0.0s
+
+#5 [rpmbase 2/2] RUN dnf install -y systemd shadow-utils libicu && dnf clean all
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:efa0f0d4b8c2eebf7d41e52975e0eb9a687a2140c31c1e2d00cda7ce87a8891f done
+#6 exporting config sha256:d1f01e10ad830dfc5ee39fcad2970cf6bdb4650037c3f3650ddb47374d8d78c9 done
+#6 exporting attestation manifest sha256:b5285ceb0895fa54e5488df44cb08c1298c10aa35084e0de9ff145cc9729afe9 0.0s done
+#6 exporting manifest list sha256:b4a0767f751bb5a83e9b74a64f5da450de1e52bf880b37051e793f8cdf01b732 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:rpm done
+#6 unpacking to docker.io/library/bsa-filestorage-base:rpm 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/rtvnbsj1n6qlhoqbk216gqutp
+Verifying...                          ########################################
+Preparing...                          ########################################
+Updating / installing...
+bsa-filestorage-10.0.1-1.el9          ########################################
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Journal opened and snapshot present
+05f3dda5ce2f8dcb8736c11f4a4903876cdcaa7c50cee9f8af5030639d740b6c  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+5aaadf5df942bfc27f490ee8d0661af763fbcbaf0cc06b1b8721fea7ed7f9d64  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json
+6b098302242fca33be5eebecd66bd82cbddaecf3f80754e46721d89506246578  /var/bsa/filestorage/upgrade/Log/index.snapshot
+6d25f38f93eede8bcf516ee134b6fe0f4efe2afb0ea731cfb6b8941a46de6933  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part
+b219ef32e5ff07e5f12d571e155b4d2069d76c3e7e8035564cc389a03f41e5f8  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+Verifying...                          ########################################
+Preparing...                          ########################################
+Updating / installing...
+bsa-filestorage-10.0.2-1.el9          ########################################
+Cleaning up / removing...
+bsa-filestorage-10.0.1-1.el9          ########################################
+/etc/bsa-filestorage/appsettings.json: OK
+/etc/bsa-filestorage/filestorage.json: OK
+/etc/bsa-filestorage/nlog.config: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+Journal opened and snapshot present
+0fa1897c9925b358d6fd5d66de2e255878be7f076d80c6135157d7e5af02d2bd  /var/bsa/filestorage/upgrade/Log/202612/202612.log.append
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+3a875eb09cb9ec3c2420a3ebc8fe8b53a6c5dc6f7b7f4feea057c885c6d8522d  /var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+6b098302242fca33be5eebecd66bd82cbddaecf3f80754e46721d89506246578  /var/bsa/filestorage/upgrade/Log/index.snapshot
+b219ef32e5ff07e5f12d571e155b4d2069d76c3e7e8035564cc389a03f41e5f8  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+cb729546f58d8072a9df9dc842755030a2ec16b15ceaa95b157ad3b7a1f273b7  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+fbf63c41365246e681753dd53d1910d58f363b409222dc50c5b6a0f2c48fbca3  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+warning: /etc/bsa-filestorage/nlog.config saved as /etc/bsa-filestorage/nlog.config.rpmsave
+warning: /etc/bsa-filestorage/filestorage.json saved as /etc/bsa-filestorage/filestorage.json.rpmsave
+warning: /etc/bsa-filestorage/appsettings.json saved as /etc/bsa-filestorage/appsettings.json.rpmsave
+bsa-filestorage: stored files are kept in /var/bsa/filestorage (delete them manually if not needed)
+/var/bsa/filestorage/upgrade/Log/202612/202612.log.append: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+PASS upgrade rpm configs journal snapshot resume removal
+p10 10.0.1 -> 10.0.2 baseline SHA256 3F48C97FEDB595A526610978B943E1218B284CF10BF19F3271C8F2039A92062A
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p10
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [p10base 1/2] FROM docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30
+#4 resolve docker.io/library/alt:p10@sha256:5edc92edf6bc866824427f05834ffff3f815974fc1cd9840e0dda2492d11ce30 0.0s done
+#4 DONE 0.0s
+
+#5 [p10base 2/2] RUN apt-get update && apt-get install -y $(apt-cache search '^libicu[0-9]' | awk 'NR==1 {print $1}') libssl1.1 systemd
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:582360d5b32c09001d3df92f4e2f83b308960b169753da59aeec69e716ced55e done
+#6 exporting config sha256:3fd06926dcc1621e6bd2f58d7ec4da90103954dd06810ccf3cb6acd5c54e6702 done
+#6 exporting attestation manifest sha256:f92a5288d561c0aa256fd649b1ca3280f5abd3f35dc8a378b2ae85c11e8336c8 0.0s done
+#6 exporting manifest list sha256:02ec2a362c48b455652317e5557f8ec33d0cf2a67a3cd9f87393f84f6b12023d 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:p10 done
+#6 unpacking to docker.io/library/bsa-filestorage-base:p10 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/ss0vnsysux4iiuangd7kg2zw0
+Preparing...                            ################################# [100%]
+Updating / installing...
+1: bsa-filestorage-10.0.1-alt1.p10      ################################# [100%]
+Running /usr/lib/rpm/posttrans-filetriggers
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+2e37a87dc061f527fb7180ee68141e33a2ab90008723ba17272c0978a974669e  /var/bsa/filestorage/upgrade/Log/index.snapshot
+5164c1a99e3350b506663accdf0776a542733b85b1b7348823f92c8ed7993f55  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+6d25f38f93eede8bcf516ee134b6fe0f4efe2afb0ea731cfb6b8941a46de6933  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part
+6f669a1c0d5144bb1ff3bc9b260a41122dbd2d072d35675d9e0c9321bc6fa55d  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+88a6fb119116df3f6e2566b31ec3b80924950d31b4103f14795cc4525071ee65  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+Preparing...                            ################################# [100%]
+Updating / installing...
+1: bsa-filestorage-10.0.2-alt1.p10      ################################# [ 50%]
+Cleaning up / removing...
+2: bsa-filestorage-10.0.1-alt1.p10      ################################# [100%]
+Running /usr/lib/rpm/posttrans-filetriggers
+/etc/bsa-filestorage/appsettings.json: OK
+/etc/bsa-filestorage/filestorage.json: OK
+/etc/bsa-filestorage/nlog.config: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+2e37a87dc061f527fb7180ee68141e33a2ab90008723ba17272c0978a974669e  /var/bsa/filestorage/upgrade/Log/index.snapshot
+3a875eb09cb9ec3c2420a3ebc8fe8b53a6c5dc6f7b7f4feea057c885c6d8522d  /var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+5164c1a99e3350b506663accdf0776a542733b85b1b7348823f92c8ed7993f55  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+55ef5089c560aba1f05fb69dc9eba1c9652603a484cf16883b9c44436bca7da1  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+87196f68b9b2f8e71280d454d42958efbf0a40e1ab3370569256186e0659a136  /var/bsa/filestorage/upgrade/Log/202612/202612.log.append
+a0d1dfe33beac79fd09b1ca7631d4ca39eff546456d78d5edd20dd60789852b4  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+warning: /etc/bsa-filestorage/nlog.config saved as /etc/bsa-filestorage/nlog.config.rpmsave
+warning: /etc/bsa-filestorage/filestorage.json saved as /etc/bsa-filestorage/filestorage.json.rpmsave
+warning: /etc/bsa-filestorage/appsettings.json saved as /etc/bsa-filestorage/appsettings.json.rpmsave
+bsa-filestorage: stored files are kept in /var/bsa/filestorage (delete them manually if not needed)
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log.append: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+PASS upgrade p10 configs journal snapshot resume removal
+p11 10.0.1 -> 10.0.2 baseline SHA256 7337E415840EBC36492E9A6A038391BFB8507D240989150834BB78EA872309F8
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alt:p11
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [p11base 1/2] FROM docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea
+#4 resolve docker.io/library/alt:p11@sha256:4c76520bb4935edf624dde76d5e670d54f40938323b185c4c7270881b71fd8ea 0.0s done
+#4 DONE 0.0s
+
+#5 [p11base 2/2] RUN apt-get update && apt-get install -y libicu74 libssl3 systemd
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:b04b8a0484a6d4892facbf477515d34ff989eaa041d41bcaf0187f25df674384 done
+#6 exporting config sha256:dea76463ad97da7d4f24eb57580efea7c318e57d91377c22bd3690198693bb97 done
+#6 exporting attestation manifest sha256:888baba6283170702156389b5316018473ab44bf47bb1649e3c6c42a40dcda46 0.0s done
+#6 exporting manifest list sha256:0c208fabd2bac0970e01981bc6f7411b6c33170c90c0f9f3a2277562fd82a027 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:p11 done
+#6 unpacking to docker.io/library/bsa-filestorage-base:p11 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/1jcdhuat0kvaddnwwiu8u0o0w
+Preparing...                            ################################# [100%]
+Updating / installing...
+1: bsa-filestorage-10.0.1-alt1.p11      ################################# [100%]
+Running /usr/lib/rpm/posttrans-filetriggers
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Journal opened and snapshot present
+0a69f3b60e6ecd0e7fd8837ce72dd129f9c08927743ce340e0e66c1698ce110c  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+374b8694dc3cbea78339a0743f14c8330835cc0cdc582cb0125ce0afa5efb55f  /var/bsa/filestorage/upgrade/Log/index.snapshot
+6d25f38f93eede8bcf516ee134b6fe0f4efe2afb0ea731cfb6b8941a46de6933  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part
+a1a85126ac8ac9773e2425223b0aabf43230ce9ffc937d5190e9caebc49e1ac0  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+f7dbbcaf77b45ebe2542556282b14142601f699aecde959bc6e3bc983b3a9aef  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+Preparing...                            ################################# [100%]
+Updating / installing...
+1: bsa-filestorage-10.0.2-alt1.p11      ################################# [ 50%]
+Cleaning up / removing...
+2: bsa-filestorage-10.0.1-alt1.p11      ################################# [100%]
+Running /usr/lib/rpm/posttrans-filetriggers
+/etc/bsa-filestorage/appsettings.json: OK
+/etc/bsa-filestorage/filestorage.json: OK
+/etc/bsa-filestorage/nlog.config: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+374b8694dc3cbea78339a0743f14c8330835cc0cdc582cb0125ce0afa5efb55f  /var/bsa/filestorage/upgrade/Log/index.snapshot
+399d291e514798b61a45d8b0b43e73e573058db35e6172d81da9ca5ef007570e  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done
+3a875eb09cb9ec3c2420a3ebc8fe8b53a6c5dc6f7b7f4feea057c885c6d8522d  /var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+97097ce153851c17658165f74feb92f69f709fb480b23de84776afdc4cd49a27  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+a1a85126ac8ac9773e2425223b0aabf43230ce9ffc937d5190e9caebc49e1ac0  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+ec55f37f3548abe92e3d4f572bd9a9500203a59911193f8becc84e0d23886d1b  /var/bsa/filestorage/upgrade/Log/202612/202612.log.append
+warning: /etc/bsa-filestorage/nlog.config saved as /etc/bsa-filestorage/nlog.config.rpmsave
+warning: /etc/bsa-filestorage/filestorage.json saved as /etc/bsa-filestorage/filestorage.json.rpmsave
+warning: /etc/bsa-filestorage/appsettings.json saved as /etc/bsa-filestorage/appsettings.json.rpmsave
+bsa-filestorage: stored files are kept in /var/bsa/filestorage (delete them manually if not needed)
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done: OK
+/var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log.append: OK
+PASS upgrade p11 configs journal snapshot resume removal
+Verified D:\Work\FileStorage\artefacts\FS-44 Обновление пакетов и HealthCheck\10.0.2

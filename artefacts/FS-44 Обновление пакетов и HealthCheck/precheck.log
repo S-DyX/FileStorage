@@ -1,0 +1,87 @@
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_logs Creating 
+ Network fs44a2939ea3cfa24692a040f7aa194709b4_default Creating 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_data Creating 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_logs Creating 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_data Creating 
+ Network fs44a2939ea3cfa24692a040f7aa194709b4_default Creating 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_data Created 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_data Created 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_logs Created 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_logs Created 
+ Network fs44a2939ea3cfa24692a040f7aa194709b4_default Created 
+ Network fs44a2939ea3cfa24692a040f7aa194709b4_default Created 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Creating 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Created 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Starting 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Started 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Waiting 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Healthy 
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Recreate 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Recreated 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Starting 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Started 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Waiting 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Healthy 
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+PASS Compose healthcheck, volume persistence and resume on recreate
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Stopping 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Stopped 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Removing 
+ Container fs44a2939ea3cfa24692a040f7aa194709b4-filestorage-1 Removed 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_logs Removing 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_data Removing 
+ Network fs44a2939ea3cfa24692a040f7aa194709b4_default Removing 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_logs Removed 
+ Volume fs44a2939ea3cfa24692a040f7aa194709b4_data Removed 
+ Network fs44a2939ea3cfa24692a040f7aa194709b4_default Removed 
+deb 10.0.1 -> 10.0.2 baseline SHA256 A53DA684EF97DD10BFBAF0CC68BEA63CC3DB2C0CEBD2EFD40FDECF7320DD825B
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [debbase 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#4 DONE 0.0s
+
+#5 [debbase 2/2] RUN apt-get update && apt-get install -y --no-install-recommends adduser libssl3 libicu72
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:4d0a77caa6ce32abd7604e449109118f99bf3d2b156c5b22f3fe493db8e3813c done
+#6 exporting config sha256:5076ed6986d377add43869f2aafb7ecccb3973fba1438827893a9e5b23a2a971 done
+#6 exporting attestation manifest sha256:cc0aaa6e07893c97e17d2b7fc72ece883adc8b0c09f92c4c54e031f2a2688695 0.0s done
+#6 exporting manifest list sha256:7f84084232c285d26be49416da9407dba6b1c798985f5b110f99494b6dd7fde5 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:deb done
+#6 unpacking to docker.io/library/bsa-filestorage-base:deb 0.0s done
+#6 DONE 0.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/nqnnu5zmd7qdd0xndkk12x8jb
+Selecting previously unselected package bsa-filestorage.
+(Reading database ... 6124 files and directories currently installed.)
+Preparing to unpack /old.deb ...
+Unpacking bsa-filestorage (10.0.1) ...
+Setting up bsa-filestorage (10.0.1) ...
+Adding group `bsafilestorage' (GID 101) ...
+Done.
+adduser: Warning: The home dir /var/bsa/filestorage you specified can't be accessed: No such file or directory
+Adding system user `bsafilestorage' (UID 100) ...
+Adding new user `bsafilestorage' (UID 100) with group `bsafilestorage' ...
+Not creating home directory `/var/bsa/filestorage'.
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+INFO Microsoft.Hosting.Lifetime Now listening on: http://[::]:11580 
+INFO Microsoft.Hosting.Lifetime Application started. Press Ctrl+C to shut down. 
+INFO Microsoft.Hosting.Lifetime Hosting environment: Production 
+INFO Microsoft.Hosting.Lifetime Content root path: /opt/bsa-filestorage 
+INFO Microsoft.Hosting.Lifetime Application is shutting down... 

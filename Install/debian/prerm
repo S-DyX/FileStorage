@@ -7,7 +7,14 @@ case "$1" in
 	remove|upgrade|deconfigure)
 		if [ -d /run/systemd/system ]; then
 			# stopping flushes the change log of the storages; it may take up to TimeoutStopSec
-			systemctl stop "$SERVICE" || true
+			if [ "$1" = upgrade ]; then
+				if systemctl is-active --quiet "$SERVICE"; then
+					echo active > /run/bsa-filestorage.state
+				else
+					echo inactive > /run/bsa-filestorage.state
+				fi
+			fi
+			systemctl stop "$SERVICE"
 		fi
 		if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
 			systemctl disable "$SERVICE" >/dev/null 2>&1 || true

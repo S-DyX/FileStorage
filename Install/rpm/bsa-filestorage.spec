@@ -36,18 +36,29 @@ mkdir -p %{buildroot}
 cp -a %{stagedir}/. %{buildroot}/
 
 %pre
+set -e
 getent group bsafilestorage >/dev/null || groupadd -r bsafilestorage
 getent passwd bsafilestorage >/dev/null || \
 	useradd -r -g bsafilestorage -d /var/bsa/filestorage -s /sbin/nologin -c "BSA FileStorage service" bsafilestorage
+if [ "$1" -gt 1 ] && [ -d /run/systemd/system ]; then
+	rm -f /run/bsa-filestorage.restart
+	if systemctl is-active --quiet bsa-filestorage.service; then
+		systemctl stop bsa-filestorage.service
+		touch /run/bsa-filestorage.restart
+	fi
+fi
 exit 0
 
 %post
-# $1: 1 - install, 2 - upgrade (the service is restarted in %%postun of the old package)
+# $1: 1 - install, 2 - upgrade (ALT p10 supports post but not posttrans)
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload >/dev/null 2>&1 || :
 	if [ "$1" -eq 1 ]; then
 		systemctl enable bsa-filestorage.service >/dev/null 2>&1 || :
 		systemctl start bsa-filestorage.service || echo "bsa-filestorage: service did not start, see: journalctl -u bsa-filestorage"
+	elif [ -f /run/bsa-filestorage.restart ]; then
+		systemctl start bsa-filestorage.service || exit 1
+		rm -f /run/bsa-filestorage.restart
 	fi
 fi
 exit 0
@@ -56,7 +67,7 @@ exit 0
 # $1: 0 - removal, 1 - upgrade
 if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then
 	# stopping flushes the change log of the storages; it may take up to TimeoutStopSec
-	systemctl stop bsa-filestorage.service || :
+	systemctl stop bsa-filestorage.service || exit 1
 	systemctl disable bsa-filestorage.service >/dev/null 2>&1 || :
 fi
 exit 0
@@ -64,9 +75,6 @@ exit 0
 %postun
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload >/dev/null 2>&1 || :
-	if [ "$1" -ge 1 ]; then
-		systemctl try-restart bsa-filestorage.service || :
-	fi
 fi
 if [ "$1" -eq 0 ] && [ -d /var/bsa/filestorage ]; then
 	# stored files are never deleted automatically

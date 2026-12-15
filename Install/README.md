@@ -1,16 +1,16 @@
-# FileStorage API 10.0.1 для Linux x86-64
+# FileStorage API 10.0.2 для Linux x86-64
 
 ## Единая сборка
 
 В корне репозитория запустите PowerShell 7. Нужны SDK .NET 10, Docker с Linux-контейнерами и BuildKit, доступ к NuGet, реестрам образов и репозиториям дистрибутивов.
 
 ```powershell
-pwsh -NoProfile -File ./Install/build-all.ps1 -Version 10.0.1
+pwsh -NoProfile -File ./Install/build-all.ps1 -Version 10.0.2 -TestUpgrade
 # Только отдельные цели из PowerShell 7
-./Install/build-all.ps1 -Version 10.0.1 -Targets p10,p11
+./Install/build-all.ps1 -Version 10.0.2 -Targets p10,p11
 ```
 
-По умолчанию в `artefacts/FS-43 Сборка Linux и Docker/10.0.1` создаются пять поставок и SHA256.txt. Путь можно задать параметром `-OutDir`. Повторный запуск заменяет одноимённые файлы и локальные теги. Для выборочной сборки создаётся отдельный список хешей. Основной список после частичной пересборки относится к предыдущей полной поставке.
+По умолчанию в `artefacts/FS-44 Обновление пакетов и HealthCheck/10.0.2` создаются пять поставок, docker/docker-compose.yml и SHA256.txt. Путь можно задать параметром `-OutDir`. Повторный запуск заменяет одноимённые файлы и локальные теги. Для выборочной сборки создаётся отдельный список хешей. Основной список после частичной пересборки относится к предыдущей полной поставке.
 
 | Цель | Среда установки | Путь |
 |---|---|---|
@@ -22,29 +22,66 @@ pwsh -NoProfile -File ./Install/build-all.ps1 -Version 10.0.1
 
 Скрипт один раз публикует linux-x64 с .NET внутри. При обновлении рантайма пересоберите поставку. Для ALT используются отдельный заголовок SPEC и общие с Rocky сценарии службы. Устанавливайте RPM для своей ветки. Проверка выполняет установку в чистый слой с системными зависимостями, запуск ExecStart от bsafilestorage, HTTP GET count, проверку ответа на TCP OpenConnection и остановку по SIGTERM. В контейнерах systemd не работает как PID 1. Для проверки автозапуска на целевой ОС используйте systemctl после установки и перезагрузки. Внешняя публикация отсутствует.
 
+## Проверка обновления
+
+Ключ `-TestUpgrade` проверяет переход с 10.0.1 на 10.0.2. По умолчанию предыдущие пакеты берутся из `artefacts/FS-43 Сборка Linux и Docker/10.0.1`. Для другой версии укажите `-PreviousDir` с каталогом, имя которого совпадает с версией. Выбирайте только доверенные пакеты и образы. Для Compose используется уже загруженный локальный тег предыдущей версии или, если его нет, архив из предыдущего каталога. Без этого ключа выполняется сборка с проверками чистой установки.
+
+Тест изменяет appsettings.json, filestorage.json и nlog.config только в одноразовых контейнерах. Он записывает файл, прерывает загрузку после подтверждения первого блока, завершает сервер через SIGTERM и вызывает установленный FileStorageLog для построения снимка. После обновления пакета проверяет SHA-256 конфигурации и дерева данных до повторного запуска, затем проверяет чтение, продолжение загрузки и число файлов. После удаления приложения сравнивает хеши данных повторно. Для Compose тест создаёт изолированный проект и удаляет только его тестовые тома.
+
 ## Установка из каталога версии
 
 ```bash
 sha256sum -c SHA256.txt
 # Выполните одну команду для своей ОС
-sudo apt install ./deb/bsa-filestorage_10.0.1_amd64.deb
-sudo dnf install ./rpm/bsa-filestorage-10.0.1-1.el9.x86_64.rpm
-sudo apt-get install ./altlinux/p10/bsa-filestorage-10.0.1-alt1.p10.x86_64.rpm
-sudo apt-get install ./altlinux/p11/bsa-filestorage-10.0.1-alt1.p11.x86_64.rpm
+sudo apt install ./deb/bsa-filestorage_10.0.2_amd64.deb
+sudo dnf install ./rpm/bsa-filestorage-10.0.2-1.el9.x86_64.rpm
+sudo apt-get install ./altlinux/p10/bsa-filestorage-10.0.2-alt1.p10.x86_64.rpm
+sudo apt-get install ./altlinux/p11/bsa-filestorage-10.0.2-alt1.p11.x86_64.rpm
 sudo systemctl status bsa-filestorage
 ```
 
-## Docker
+## Docker Compose
+
+Из каталога версии выполните
 
 ```bash
-docker load -i docker/bsa-filestorage-10.0.1.tar
+docker load -i docker/bsa-filestorage-10.0.2.tar
+docker compose -p bsa-filestorage -f docker/docker-compose.yml up -d --wait
+docker compose -p bsa-filestorage -f docker/docker-compose.yml ps
+```
+
+Сохраняйте имя проекта между версиями. Данные и логи находятся в отдельных именованных томах. Для остановки используйте `down` без `--volumes`. При переходе с одиночного контейнера сначала остановите его, затем укажите существующий том через дополнительный файл Compose и передайте его вторым параметром `-f` при каждом запуске.
+
+```yaml
+volumes:
+  data:
+    external: true
+    name: filestorage-data
+```
+
+Публикация портов по умолчанию ограничена 127.0.0.1. Переменные HTTP_PORT и TCP_PORT меняют внешние порты. Значения по умолчанию для CPU_LIMIT, MEMORY_LIMIT и MIN_FREE_BYTES равны 2, 1g и 1048576. Проверка образа обращается к порту 11580 внутри контейнера. Политика unless-stopped перезапускает завершившийся процесс. Статус unhealthy сам по себе не перезапускает контейнер.
+
+## Проверки состояния
+
+| GET | Условие ответа 200 |
+|---|---|
+| /health/live | HTTP-сервер отвечает |
+| /health/storage | В корневом каталоге хватает места, временный файл можно создать, записать и прочитать |
+| /health/ready | Хост запущен, обработчик TCP работает, хранилище доступно и остановка не началась |
+
+Ответы Healthy и Unhealthy (503) не раскрывают путей или текста исключений. Проверка хранилища общая для запросов в течение пяти секунд. В пакетах порог задаётся через Health:MinimumFreeBytes в appsettings.json или Health__MinimumFreeBytes в окружении. По умолчанию это 1 байт. Проба проверяет доступность, долговечность записи при отключении питания она не измеряет.
+
+## Docker без Compose
+
+```bash
+docker load -i docker/bsa-filestorage-10.0.2.tar
 docker run -d --name bsa-filestorage --restart unless-stopped \
   -p 127.0.0.1:11580:11580 -p 127.0.0.1:11581:11581 \
-  -v filestorage-data:/var/bsa/filestorage bsa-filestorage:10.0.1
+  -v filestorage-data:/var/bsa/filestorage bsa-filestorage:10.0.2
 curl -f 'http://127.0.0.1:11580/api/v1/filestorage/count?name=smoke'
 ```
 
-Отдельная сборка Docker из исходников возможна из корня репозитория через `docker build --platform linux/amd64 -t bsa-filestorage:10.0.1 -f FileStorage.Api.Host/Dockerfile .`.
+Отдельная сборка Docker из исходников возможна из корня репозитория через `docker build --platform linux/amd64 -t bsa-filestorage:10.0.2 -f FileStorage.Api.Host/Dockerfile .`.
 
 ## Отдельные скрипты DEB и RPM
 
@@ -82,7 +119,7 @@ PUBLISH_DIR=/mnt/d/Work/FileStorage/FileStorage.Api.Host/bin/Release/net10.0/lin
 ### Установка DEB
 
 ```bash
-sudo apt install ./bsa-filestorage_10.0.1_amd64.deb   # подтянет aspnetcore-runtime-<версия .NET проекта>
+sudo apt install ./bsa-filestorage_10.0.2_amd64.deb   # подтянет aspnetcore-runtime-<версия .NET проекта>
 systemctl status bsa-filestorage
 journalctl -u bsa-filestorage -f
 ```
@@ -107,9 +144,13 @@ TCP-сервер команд — порт `11581`.
 
 ## Обновление и удаление
 
-- `apt install ./новый.deb` — служба останавливается (журнал изменений хранилищ сбрасывается на диск), пакет обновляется, служба запускается.
+Перед обновлением сделайте резервную копию конфигурации и данных после штатной остановки. Не запускайте две версии с общим томом. После установки проверьте `systemctl status bsa-filestorage` и `curl -f http://127.0.0.1:11580/health/ready`.
+
+- RPM при обновлении останавливает активную службу перед заменой файлов и запускает её после установки. Сценарий старого RPM 10.0.1 может вызвать дополнительный try-restart.
+- DEB сохраняет состояние службы через prerm начиная с 10.0.2. При переходе с 10.0.1 старый prerm не записывает состояние, поэтому postinst ориентируется на is-enabled. Вручную остановленная служба с включённым автозапуском может запуститься. Проверьте состояние после установки.
+- Для неинтерактивного обновления DEB с сохранением локальных правок используйте `sudo apt-get -o Dpkg::Options::="--force-confold" install ./deb/bsa-filestorage_10.0.2_amd64.deb`. Проверьте новые настройки в .dpkg-dist или .rpmnew, если такие файлы появились.
 - `apt remove bsa-filestorage` — удаляет приложение и службу; конфигурация, файлы хранилищ и логи остаются.
-- `apt purge bsa-filestorage` — дополнительно удаляет конфигурацию, логи и пользователя `bsafilestorage`.
+- `apt purge bsa-filestorage` — дополнительно удаляет конфигурацию и логи. Пользователь `bsafilestorage` сохраняется для привязки данных к UID.
   **Файлы хранилищ в `/var/bsa/filestorage` не удаляются никогда** — только вручную.
 
 ## Замечания
@@ -153,7 +194,7 @@ docker run --rm -v "${PWD}:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0-noble
 Те же переменные: `SELF_CONTAINED=true`, `RID=linux-arm64`, `VERSION`, `PUBLISH_DIR`.
 
 ```bash
-sudo dnf install ./bsa-filestorage-10.0.1-1.x86_64.rpm   # подтянет aspnetcore-runtime-10.0
+sudo dnf install ./bsa-filestorage-10.0.2-1.x86_64.rpm   # подтянет aspnetcore-runtime-10.0
 systemctl status bsa-filestorage
 ```
 

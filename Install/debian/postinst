@@ -28,8 +28,16 @@ case "$1" in
 
 		if [ -d /run/systemd/system ]; then
 			systemctl daemon-reload
-			systemctl enable "$SERVICE" >/dev/null
-			systemctl restart "$SERVICE" || echo "bsa-filestorage: service did not start, see: journalctl -u $SERVICE"
+			if [ -z "${2:-}" ]; then
+				systemctl enable "$SERVICE" >/dev/null
+				systemctl start "$SERVICE"
+			elif [ -f /run/bsa-filestorage.state ]; then
+				if grep -qx active /run/bsa-filestorage.state; then systemctl start "$SERVICE"; fi
+			elif systemctl is-enabled --quiet "$SERVICE"; then
+				# 10.0.1 prerm stopped the unit without recording its prior state.
+				systemctl start "$SERVICE"
+			fi
+			rm -f /run/bsa-filestorage.state
 		fi
 		;;
 	abort-upgrade|abort-remove|abort-deconfigure)

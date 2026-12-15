@@ -24,13 +24,16 @@ namespace FileStorage.Api.Host
 		private sealed class TcpWorker : BackgroundService
 		{
 			private readonly TcpCommandServer _server;
-			public TcpWorker(TcpCommandServer server) => _server = server;
+			private readonly StorageHealth _health;
+			public TcpWorker(TcpCommandServer server, StorageHealth health) => (_server, _health) = (server, health);
 
 			protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 			{
 				var running = _server.StartAsync();
 				using var registration = stoppingToken.Register(_server.Stop);
-				await running.ConfigureAwait(false);
+				_health.Listening = !running.IsCompleted;
+				try { await running.ConfigureAwait(false); }
+				finally { _health.Listening = false; }
 			}
 		}
 		public static IServiceProvider Factory;
@@ -45,6 +48,7 @@ namespace FileStorage.Api.Host
 		public void ConfigureServices(IServiceCollection services)
 		{
 			services.AddControllers();
+			services.AddSingleton<StorageHealth>();
 			services.AddSingleton<HttpUploadSessions>();
 			services.AddHostedService<TcpWorker>();
 		}
@@ -139,7 +143,7 @@ namespace FileStorage.Api.Host
 			app.UseMiddleware(typeof(RequestLoggingMiddleware));
 			app.UseRouting();
 			app.UseCors(x => x.AllowAnyHeader().AllowAnyMethod().AllowAnyOrigin());
-			app.UseEndpoints(endpoints => { endpoints.MapControllers(); });
+			app.UseEndpoints(endpoints => { endpoints.MapControllers(); app.ApplicationServices.GetRequiredService<StorageHealth>().Map(endpoints); });
 		}
 	}
 }

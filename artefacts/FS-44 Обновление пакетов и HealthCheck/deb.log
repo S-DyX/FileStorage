@@ -1,0 +1,101 @@
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  UpgradeProbe -> D:\Work\FileStorage\Install\UpgradeProbe\bin\Release\net10.0\linux-x64\UpgradeProbe.dll
+  UpgradeProbe -> D:\Work\FileStorage\Install\UpgradeProbe\bin\Release\net10.0\linux-x64\publish\
+deb 10.0.1 -> 10.0.2 baseline SHA256 A53DA684EF97DD10BFBAF0CC68BEA63CC3DB2C0CEBD2EFD40FDECF7320DD825B
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Check.Dockerfile
+#1 transferring dockerfile: 855B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [debbase 1/2] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#4 DONE 0.0s
+
+#5 [debbase 2/2] RUN apt-get update && apt-get install -y --no-install-recommends adduser libssl3 libicu72
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:4d0a77caa6ce32abd7604e449109118f99bf3d2b156c5b22f3fe493db8e3813c done
+#6 exporting config sha256:5076ed6986d377add43869f2aafb7ecccb3973fba1438827893a9e5b23a2a971 done
+#6 exporting attestation manifest sha256:529d8d41c6d20fc1dbe871990871bb9357ca7253f4187bcbbebdb618727cd9f0
+#6 exporting attestation manifest sha256:529d8d41c6d20fc1dbe871990871bb9357ca7253f4187bcbbebdb618727cd9f0 0.0s done
+#6 exporting manifest list sha256:b26b44b2b9aad865acf1673e33b07ea57a7d249e6c37b2b00be66e028a5b530f 0.0s done
+#6 naming to docker.io/library/bsa-filestorage-base:deb done
+#6 unpacking to docker.io/library/bsa-filestorage-base:deb 0.0s done
+#6 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/urcdtmc8pie20ly82jmlm1dyr
+Selecting previously unselected package bsa-filestorage.
+(Reading database ... 6124 files and directories currently installed.)
+Preparing to unpack /old.deb ...
+Unpacking bsa-filestorage (10.0.1) ...
+Setting up bsa-filestorage (10.0.1) ...
+Adding group `bsafilestorage' (GID 101) ...
+Done.
+Adding system user `bsafilestorage' (UID 100) ...
+adduser: Warning: The home dir /var/bsa/filestorage you specified can't be accessed: No such file or directory
+Adding new user `bsafilestorage' (UID 100) with group `bsafilestorage' ...
+Not creating home directory `/var/bsa/filestorage'.
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+3d8e5d3940f91175c0a7efd365d5cfc5370f3aed86323759254fda1ce17289f3  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+410cab45c6c3c1ddc28ffe1afe3ef41bb33a447b44b2ea6603f9dfd9a415a113  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+6d25f38f93eede8bcf516ee134b6fe0f4efe2afb0ea731cfb6b8941a46de6933  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part
+e01e56d6d6786248350285c3df65a68a2de82cdebb4c00a2e0f5c257749f632d  /var/bsa/filestorage/upgrade/Log/index.snapshot
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+e8affc5b689bffa74ae34770871bcb8731dd4b522c7fad022eb0234f7029465a  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json
+(Reading database ... 6477 files and directories currently installed.)
+Preparing to unpack /new.deb ...
+Unpacking bsa-filestorage (10.0.2) over (10.0.1) ...
+Setting up bsa-filestorage (10.0.2) ...
+/etc/bsa-filestorage/appsettings.json: OK
+/etc/bsa-filestorage/filestorage.json: OK
+/etc/bsa-filestorage/nlog.config: OK
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.part: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.json: OK
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+Journal opened and snapshot present
+156941aaf7013020e0168e8afcfa6d3ea8c91020592521df915996f52a163c42  /var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+23871e16dad269eb7c4ef2aa025753ce1fddb10572c2db207358f3e77320f37a  /var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done
+338b5c2fbed0fdc46d4674289205a879adce1322dc1bb10ddd80f4872b6c3d0c  /var/bsa/filestorage/upgrade/Log/202612/202612.log
+3a875eb09cb9ec3c2420a3ebc8fe8b53a6c5dc6f7b7f4feea057c885c6d8522d  /var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+3f63078ab8e5245c9a4311d1f95b205e981b0bbbc221a1dba1fbb83d8d26acd5  /var/bsa/filestorage/upgrade/Log/202612/202612.log.append
+410cab45c6c3c1ddc28ffe1afe3ef41bb33a447b44b2ea6603f9dfd9a415a113  /var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done
+e01e56d6d6786248350285c3df65a68a2de82cdebb4c00a2e0f5c257749f632d  /var/bsa/filestorage/upgrade/Log/index.snapshot
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/checkpoints.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/receipts.v1
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /var/bsa/filestorage/.fs-http-v1/writer.lock
+(Reading database ... 6477 files and directories currently installed.)
+Removing bsa-filestorage (10.0.2) ...
+/var/bsa/filestorage/upgrade/a/a/a/aaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: OK
+/var/bsa/filestorage/.fs-http-v1/C69EDB4AF2EFB7920F4E563790045763E8C7541A5BF6F26B4914A68FA94DD552.done: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log: OK
+/var/bsa/filestorage/upgrade/b/b/b/bbb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: OK
+/var/bsa/filestorage/upgrade/Log/202612/202612.log.append: OK
+/var/bsa/filestorage/.fs-http-v1/39FBC6615CAD9F16D4FD38C4D3A9A52E0BB8CA5F9D2FF5C9F40224FDF96313A9.done: OK
+/var/bsa/filestorage/upgrade/Log/index.snapshot: OK
+/var/bsa/filestorage/.fs-http-v1/checkpoints.v1: OK
+/var/bsa/filestorage/.fs-http-v1/receipts.v1: OK
+/var/bsa/filestorage/.fs-http-v1/writer.lock: OK
+PASS upgrade deb configs journal snapshot resume removal

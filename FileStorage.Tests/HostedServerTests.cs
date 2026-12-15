@@ -16,6 +16,34 @@ namespace FileStorage.Tests;
 
 public partial class ResourceTests
 {
+    [Theory]
+    [InlineData(0L, HttpStatusCode.OK)]
+    [InlineData(long.MaxValue, HttpStatusCode.ServiceUnavailable)]
+    public async Task HostedHealthChecksSeparateLivenessFromStorage(long minimum, HttpStatusCode expected)
+    {
+        const string key = "Health__MinimumFreeBytes";
+        var old = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key, minimum.ToString());
+            await WithHostedServer(async (host, timeout) =>
+            {
+                var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.Single();
+                using var http = new HttpClient { BaseAddress = new Uri(address) };
+                Assert.Equal("Healthy", await http.GetStringAsync("/health/live", timeout));
+                foreach (string route in new[] { "storage", "ready" })
+                {
+                    using var response = await http.GetAsync("/health/" + route, timeout);
+                    Assert.Equal(expected, response.StatusCode);
+                    Assert.True(response.Headers.CacheControl.NoStore);
+                    Assert.Equal(minimum == 0 ? "Healthy" : "Unhealthy", await response.Content.ReadAsStringAsync(timeout));
+                }
+                Assert.Empty(Directory.GetFiles(Environment.GetEnvironmentVariable("FILESTORAGE_RootDirectory"), ".health-*"));
+            });
+        }
+        finally { Environment.SetEnvironmentVariable(key, old); }
+    }
+
     [Fact]
     public Task HostedUploadRoundTripsOverTcpAndServerStops() => WithHostedServer(async (host, timeout) =>
     {

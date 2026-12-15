@@ -1,0 +1,37 @@
+Compose bsa-filestorage:10.0.1 (sha256:0466266e4036f13a7877271df6ca009d49121b09172c458d8c5af9686f7c9f9c) -> 10.0.2
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_logs Creating 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_logs Creating 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_data Creating 
+ Network fs447f94c6d4e3be46e1a4f763928251677f_default Creating 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_data Creating 
+ Network fs447f94c6d4e3be46e1a4f763928251677f_default Creating 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_logs Created 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_logs Created 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_data Created 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_data Created 
+ Network fs447f94c6d4e3be46e1a4f763928251677f_default Created 
+ Network fs447f94c6d4e3be46e1a4f763928251677f_default Created 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Creating 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Created 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Starting 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Started 
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Recreate 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Recreated 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Starting 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Started 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Waiting 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Healthy 
+Verified file a SHA256 156941AAF7013020E0168E8AFCFA6D3EA8C91020592521DF915996F52A163C42
+Verified file b SHA256 3A875EB09CB9EC3C2420A3EBC8FE8B53A6C5DC6F7B7F4FEEA057C885C6D8522D
+PASS Compose healthcheck, volume persistence and resume on recreate
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Stopping 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Stopped 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Removing 
+ Container fs447f94c6d4e3be46e1a4f763928251677f-filestorage-1 Removed 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_data Removing 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_logs Removing 
+ Network fs447f94c6d4e3be46e1a4f763928251677f_default Removing 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_data Removed 
+ Volume fs447f94c6d4e3be46e1a4f763928251677f_logs Removed 
+ Network fs447f94c6d4e3be46e1a4f763928251677f_default Removed 

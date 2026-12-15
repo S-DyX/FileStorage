@@ -1,7 +1,6 @@
 #!/bin/sh
 set -e
 
-SERVICE_USER=bsafilestorage
 
 case "$1" in
 	remove)
@@ -12,9 +11,7 @@ case "$1" in
 	purge)
 		rm -rf /var/log/bsa/FileStorage.Api.Host
 		rmdir /var/log/bsa 2>/dev/null || true
-		if getent passwd "$SERVICE_USER" >/dev/null; then
-			deluser --system "$SERVICE_USER" >/dev/null 2>&1 || true
-		fi
+		# Keep the storage UID reserved for existing data on reinstall.
 		if [ -d /run/systemd/system ]; then
 			systemctl daemon-reload || true
 		fi

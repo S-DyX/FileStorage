@@ -1,0 +1,29 @@
+services:
+  filestorage:
+    image: bsa-filestorage:10.0.2
+    restart: unless-stopped
+    stop_grace_period: 75s
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-11580}:11580"
+      - "127.0.0.1:${TCP_PORT:-11581}:11581"
+    volumes:
+      - data:/var/bsa/filestorage
+      - logs:/var/log/bsa/FileStorage.Api.Host
+    environment:
+      Health__MinimumFreeBytes: "${MIN_FREE_BYTES:-1048576}"
+    cpus: "${CPU_LIMIT:-2}"
+    mem_limit: "${MEMORY_LIMIT:-1g}"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "/app/FileStorage.Api.Host", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+volumes:
+  data:
+  logs:
+

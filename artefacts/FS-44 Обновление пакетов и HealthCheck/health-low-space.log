@@ -1,0 +1,4 @@
+live 200 Healthy
+ready 503 Unhealthy
+storage 503 Unhealthy
+healthcheck exit=1

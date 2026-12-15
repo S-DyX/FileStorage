@@ -20,6 +20,10 @@ function Test-StorageImage([string]$Image, [switch]$Package) {
                 Start-Sleep -Milliseconds 500
             }
         }
+        foreach ($route in 'live','storage','ready') {
+            $health = Invoke-WebRequest "http://127.0.0.1:$http/health/$route" -TimeoutSec 5
+            if ($health.StatusCode -ne 200 -or $health.Content.ToString() -ne 'Healthy') { throw "Health check failed: $route" }
+        }
         $peer = New-Object Net.Sockets.TcpClient
         try {
             $peer.Connect('127.0.0.1',$tcp)
@@ -43,7 +47,7 @@ function Test-StorageImage([string]$Image, [switch]$Package) {
         } finally { $peer.Dispose() }
         docker stop --time 60 $id | Out-Null
         if ($LASTEXITCODE -or (docker inspect -f '{{.State.ExitCode}}' $id) -ne '0') { throw 'Unclean shutdown' }
-        Write-Host "PASS $Image HTTP count=0 TCP OpenConnection=200 SIGTERM exit=0"
+        Write-Host "PASS $Image HTTP count=0 live/storage/ready=200 TCP OpenConnection=200 SIGTERM exit=0"
     } catch {
         docker logs --tail 60 $id
         throw
