@@ -1,0 +1,486 @@
+runtime=10.0.13 pid=40572 server=False
+runtime=10.0.13 pid=26128 server=True
+processors=16 server_gc=True
+configured_heaps=4
+pid=26128 gc_heaps=4
+filter=FileStorage.Api.Host.Services.ReloadableHostFilter
+filter=Microsoft.AspNetCore.ForwardedHeadersStartupFilter
+disk_workers phase=base count=0
+disk_workers phase=start count=0
+verified cycle=1 i=1 n=0 bytes=4096
+verified cycle=1 i=2 n=0 bytes=65536
+pid=40572 gc_heaps=4
+verified cycle=1 i=32 n=0 bytes=2097169
+pid=40572 gc_heaps=4
+verified cycle=1 i=2 n=1 bytes=65536
+verified cycle=1 i=1 n=1 bytes=4096
+verified cycle=1 i=32 n=1 bytes=2097169
+verified cycle=1 i=0 n=0 bytes=67108864
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+verified cycle=1 i=0 n=1 bytes=67108864
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+disk_workers phase=done count=3
+disk_workers phase=drain count=3
+disk_workers phase=idle count=0
+pid=40572 gc_heaps=4
+disk_workers phase=start count=0
+verified cycle=2 i=1 n=0 bytes=4096
+verified cycle=2 i=2 n=0 bytes=65536
+verified cycle=2 i=32 n=0 bytes=2097169
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+verified cycle=2 i=0 n=0 bytes=67108864
+verified cycle=2 i=2 n=1 bytes=65536
+verified cycle=2 i=32 n=1 bytes=2097169
+verified cycle=2 i=1 n=1 bytes=4096
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+verified cycle=2 i=0 n=1 bytes=67108864
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+disk_workers phase=done count=3
+disk_workers phase=drain count=3
+disk_workers phase=idle count=0
+disk_workers phase=start count=0
+verified cycle=3 i=1 n=0 bytes=4096
+pid=26128 gc_heaps=4
+verified cycle=3 i=2 n=0 bytes=65536
+verified cycle=3 i=32 n=0 bytes=2097169
+pid=40572 gc_heaps=4
+verified cycle=3 i=2 n=1 bytes=65536
+verified cycle=3 i=32 n=1 bytes=2097169
+disk_workers phase=run count=4
+verified cycle=3 i=0 n=0 bytes=67108864
+verified cycle=3 i=1 n=1 bytes=4096
+verified cycle=3 i=0 n=1 bytes=67108864
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=done count=4
+disk_workers phase=drain count=4
+disk_workers phase=idle count=0
+pid=26128 gc_heaps=4
+disk_workers phase=start count=0
+verified cycle=4 i=1 n=0 bytes=4096
+verified cycle=4 i=2 n=0 bytes=65536
+pid=40572 gc_heaps=4
+pid=40572 gc_heaps=4
+verified cycle=4 i=32 n=0 bytes=2097169
+verified cycle=4 i=2 n=1 bytes=65536
+verified cycle=4 i=32 n=1 bytes=2097169
+disk_workers phase=run count=4
+verified cycle=4 i=0 n=0 bytes=67108864
+verified cycle=4 i=0 n=1 bytes=67108864
+pid=26128 gc_heaps=4
+verified cycle=4 i=1 n=1 bytes=4096
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=3
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=40572 gc_heaps=4
+pid=40572 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+pid=26128 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=3
+pid=40572 gc_heaps=4
+pid=26128 gc_heaps=4
+disk_workers phase=run count=4
+disk_workers phase=done count=4
+disk_workers phase=drain count=4
+disk_workers phase=idle count=0
+disk_workers phase=rest count=0
+pid=26128 gc_heaps=4

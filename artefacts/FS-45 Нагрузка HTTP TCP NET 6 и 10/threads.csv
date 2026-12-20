@@ -1,0 +1,5 @@
+"series","process","pid","clr_thread_created","worker_starts","worker_stops","matched","adjustments","live_os_threads_end","exited_thread_handles_end"
+"net10","server","26128","313","145","140","140","5136","24","27"
+"net10","client","40572","325","233","230","230","20641","21","33"
+"net6","server","50960","482","153","152","152","4988","19","69"
+"net6","client","20772","493","206","202","202","34317","20","81"

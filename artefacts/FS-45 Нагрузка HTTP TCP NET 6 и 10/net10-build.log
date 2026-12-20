@@ -1,0 +1,23 @@
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  FileStorage.Core -> D:\Work\FileStorage\artefacts\FS-45 Нагрузка HTTP TCP NET 6 и 10\bin\net10-build\FileStorage.Core.dll
+D:\Work\FileStorage\FileStorage.Contracts.Impl\Connections\DataConverter.cs(18,57): warning CS8632: Аннотацию для ссылочных типов, допускающих значения NULL, следует использовать в коде только в контексте аннотаций "#nullable". [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+D:\Work\FileStorage\FileStorage.Contracts.Impl\WebHelper.cs(22,34): warning SYSLIB0014: "WebRequest.Create(string)" является устаревшим: 'WebRequest, HttpWebRequest, ServicePoint, and WebClient are obsolete. Use HttpClient instead.' (https://aka.ms/dotnet-warnings/SYSLIB0014) [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+D:\Work\FileStorage\FileStorage.Contracts.Impl\Connections\TcpClientContainer.cs(192,31): warning CS0067: Событие "TcpClientContainer.ReceiveMessageEvent" никогда не используется. [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+D:\Work\FileStorage\FileStorage.Contracts.Impl\Connections\TcpProcessingService.cs(20,16): warning CS0414: Полю "TcpProcessingService._isStart" присвоено значение, но оно ни разу не использовано. [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+  FileStorage.Contracts.Impl -> D:\Work\FileStorage\artefacts\FS-45 Нагрузка HTTP TCP NET 6 и 10\bin\net10-build\FileStorage.Contracts.Impl.dll
+  FileStorage.Core -> D:\Work\FileStorage\artefacts\FS-45 Нагрузка HTTP TCP NET 6 и 10\bin\net10-build\FileStorage.Core.dll
+  FileStorage.Api.Host -> D:\Work\FileStorage\artefacts\FS-45 Нагрузка HTTP TCP NET 6 и 10\bin\net10-build\FileStorage.Api.Host.dll
+  FileStorage.Contracts.Rest.Impl -> D:\Work\FileStorage\artefacts\FS-45 Нагрузка HTTP TCP NET 6 и 10\bin\net10-build\FileStorage.Contracts.Rest.Impl.dll
+  Mixed -> D:\Work\FileStorage\artefacts\FS-45 Нагрузка HTTP TCP NET 6 и 10\bin\net10-build\Mixed.dll
+
+Сборка успешно завершена.
+
+D:\Work\FileStorage\FileStorage.Contracts.Impl\Connections\DataConverter.cs(18,57): warning CS8632: Аннотацию для ссылочных типов, допускающих значения NULL, следует использовать в коде только в контексте аннотаций "#nullable". [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+D:\Work\FileStorage\FileStorage.Contracts.Impl\WebHelper.cs(22,34): warning SYSLIB0014: "WebRequest.Create(string)" является устаревшим: 'WebRequest, HttpWebRequest, ServicePoint, and WebClient are obsolete. Use HttpClient instead.' (https://aka.ms/dotnet-warnings/SYSLIB0014) [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+D:\Work\FileStorage\FileStorage.Contracts.Impl\Connections\TcpClientContainer.cs(192,31): warning CS0067: Событие "TcpClientContainer.ReceiveMessageEvent" никогда не используется. [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+D:\Work\FileStorage\FileStorage.Contracts.Impl\Connections\TcpProcessingService.cs(20,16): warning CS0414: Полю "TcpProcessingService._isStart" присвоено значение, но оно ни разу не использовано. [D:\Work\FileStorage\FileStorage.Contracts.Impl\FileStorage.Contracts.Impl.csproj]
+    Предупреждений: 4
+    Ошибок: 0
+
+Прошло времени 00:00:28.32
